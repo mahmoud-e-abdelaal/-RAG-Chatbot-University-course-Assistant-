@@ -1,0 +1,1312 @@
+{
+  "name": "UCA WF-10 – Telegram Bot Integration",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "137e7a33-5595-4e11-b0f9-dd2923f82452",
+      "name": "Telegram Message",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        6752,
+        1776
+      ],
+      "webhookId": "66f2eaf0-3622-463f-ba18-df35ec931c3f",
+      "credentials": {
+        "telegramApi": {
+          "id": "ZmPP1HsJWH3yRQF7",
+          "name": "exams"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n0",
+              "name": "supabase_url",
+              "value": "https://zswaterqyqblfpsttznz.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "n1",
+              "name": "channel",
+              "value": "telegram",
+              "type": "string"
+            },
+            {
+              "id": "n2",
+              "name": "external_user_id",
+              "value": "={{ String($json.message.from.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "n3",
+              "name": "chat_id",
+              "value": "={{ String($json.message.chat.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "n4",
+              "name": "private_context",
+              "value": "={{ $json.message.chat.type === \"private\" }}",
+              "type": "boolean"
+            },
+            {
+              "id": "n5",
+              "name": "conversation_key",
+              "value": "={{ \"chat:\" + $json.message.chat.id }}",
+              "type": "string"
+            },
+            {
+              "id": "n6",
+              "name": "message_id",
+              "value": "={{ $json.message.message_id }}",
+              "type": "number"
+            },
+            {
+              "id": "n7",
+              "name": "event_id",
+              "value": "={{ String($json.update_id) }}",
+              "type": "string"
+            },
+            {
+              "id": "n8",
+              "name": "message_type",
+              "value": "={{ $json.message.from.is_bot ? \"invalid\" : $json.message.document ? \"upload\" : !$json.message.text ? \"invalid\" : /^\\/(youtube|yt)\\b|^(فيديوهات|فيديو|ابحث عن|دورلي على|videos about|search youtube)\\s/i.test($json.message.text) ? \"youtube\" : /^\\/playlist\\b/i.test($json.message.text) ? \"youtube_videos\" : /^\\/addplaylist\\b/i.test($json.message.text) ? \"youtube_add\" : /^\\/(start|help)\\b/i.test($json.message.text) ? \"help\" : /^\\/link\\b/i.test($json.message.text) ? \"link\" : /^\\/quiz\\b/i.test($json.message.text) ? \"quiz\" : /^\\/answer\\b/i.test($json.message.text) ? \"quiz_answer\" : /^\\//.test($json.message.text) && !/^\\/ask\\b/i.test($json.message.text) ? \"help\" : \"question\" }}",
+              "type": "string"
+            },
+            {
+              "id": "n9",
+              "name": "question",
+              "value": "={{ String($json.message.text || \"\").replace(/^\\/(ask|quiz|answer|link)(@\\w+)?\\s*/i, \"\").trim().slice(0, 2000) }}",
+              "type": "string"
+            },
+            {
+              "id": "n10",
+              "name": "quiz_count",
+              "value": "={{ Math.min(Math.max(parseInt((String($json.message.text || \"\").match(/\\s(\\d{1,2})\\s*$/) || [])[1]) || 5, 1), 10) }}",
+              "type": "number"
+            },
+            {
+              "id": "n11",
+              "name": "quiz_lecture",
+              "value": "={{ String($json.message.text || \"\").replace(/^\\/quiz(@\\w+)?\\s*/i, \"\").replace(/\\s\\d{1,2}\\s*$/, \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "n12",
+              "name": "quiz_answers",
+              "value": "={{ String($json.message.text || \"\").replace(/^\\/answer(@\\w+)?\\s*/i, \"\").replace(/[أا]/g, \"A\").replace(/ب/g, \"B\").replace(/ج/g, \"C\").replace(/د/g, \"D\").toUpperCase().split(/[\\s,]+/).filter(s => s).map(s => \"ABCD\".indexOf(s.charAt(0))) }}",
+              "type": "array"
+            },
+            {
+              "id": "n13",
+              "name": "language",
+              "value": "={{ /[\\u0600-\\u06FF]/.test(String($json.message.text || \"\")) ? \"ar\" : \"en\" }}",
+              "type": "string"
+            },
+            {
+              "id": "n15",
+              "name": "file_id",
+              "value": "={{ ($json.message.document || {}).file_id || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "n16",
+              "name": "file_name",
+              "value": "={{ ($json.message.document || {}).file_name || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "n14",
+              "name": "timestamp",
+              "value": "={{ new Date(($json.message.date || 0) * 1000).toISOString() }}",
+              "type": "string"
+            },
+            {
+              "id": "3caaf549-5390-414f-afd4-e06cb37bbf35",
+              "name": "yt_arg",
+              "type": "string",
+              "value": "={{ String($json.message.text || \"\").replace(/^(\\/\\w+(@\\w+)?|فيديوهات|فيديو|ابحث عن|دورلي على|videos about|search youtube)\\s*/i, \"\").trim().slice(0, 300) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4ec03353-ced2-445e-bdcc-2a04107d0fa1",
+      "name": "Normalize Telegram Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        7024,
+        1904
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.supabase_url }}/rest/v1/rpc/gateway_prepare",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p: { channel: \"telegram\", external_user_id: $json.external_user_id, event_id: $json.event_id, message_type: $json.message_type === \"upload\" ? \"question\" : $json.message_type, private_context: $json.private_context, conversation_key: $json.conversation_key, link_code: $json.message_type === \"link\" ? $json.question : \"\", is_upload: [\"upload\", \"youtube_add\"].includes($json.message_type), rate_limit: 10 } }) }}",
+        "options": {}
+      },
+      "id": "5604e46d-3f7f-47c9-bfbb-635f8555afeb",
+      "name": "Check Identity And Access",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7248,
+        1904
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "up1",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.decision === \"ok\" && $(\"Normalize Telegram Message\").first().json.message_type === \"upload\" }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d0b917a4-e04b-482c-a664-ff9dbedccdae",
+      "name": "Is Lecture Upload",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7504,
+        1776
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $(\"Normalize Telegram Message\").first().json.file_id }}",
+        "additionalFields": {}
+      },
+      "id": "ee75e904-b9b8-4b34-a5a1-bae811812bed",
+      "name": "Download Lecture File",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8000,
+        1424
+      ],
+      "webhookId": "8151dceb-5868-4b5c-a25f-d74fa081933a",
+      "credentials": {
+        "telegramApi": {
+          "id": "ZmPP1HsJWH3yRQF7",
+          "name": "exams"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af1",
+              "name": "file_name",
+              "value": "={{ $(\"Normalize Telegram Message\").first().json.file_name }}",
+              "type": "string"
+            },
+            {
+              "id": "af2",
+              "name": "source_channel",
+              "value": "telegram",
+              "type": "string"
+            },
+            {
+              "id": "af3",
+              "name": "student_pseudo_id",
+              "value": "={{ $(\"Check Identity And Access\").first().json.student_pseudo_id }}",
+              "type": "string"
+            },
+            {
+              "id": "af4",
+              "name": "course_id",
+              "value": "={{ $(\"Check Identity And Access\").first().json.course_id }}",
+              "type": "string"
+            },
+            {
+              "id": "af5",
+              "name": "language",
+              "value": "={{ $(\"Normalize Telegram Message\").first().json.language }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "ddb621d1-d30e-4ac2-9ac3-c8525888b736",
+      "name": "Attach File Name",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        8224,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "wtbCcNZmUntAhI7P",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/wtbCcNZmUntAhI7P",
+          "cachedResultName": "UCA WF-20 – Lecture Upload & Study Pack"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7dd56ee7-0e9e-404a-b15f-e3d65190c0ba",
+      "name": "Lecture Study Pack (WF-20)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        8448,
+        1424
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst n = $(\"Normalize Telegram Message\").first().json;\nconst g = $(\"Check Identity And Access\").first().json || {};\nconst x = $input.first().json || {};\nconst ar = n.language === 'ar';\nconst t = (en, a) => (ar ? a : en);\nconst esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst HELP = t(\n  '<b>University Course Assistant</b>\\nAsk any question about your course material in English or Arabic.\\n\\n/quiz &lt;lecture name&gt; [number] - practice quiz\\n/answer A C B ... - submit your quiz answers\\n/link &lt;code&gt; - link this Telegram account to your student account\\n/youtube topic - find playlists and videos\\n/playlist 1 - videos of a playlist\\n/help - this message',\n  '<b>مساعد المقرر الجامعي</b>\\nاسأل أي سؤال عن محتوى المقرر بالعربية أو الإنجليزية.\\n\\n/quiz &lt;اسم المحاضرة&gt; [عدد] - اختبار تدريبي\\n/answer A C B ... - إرسال إجاباتك\\n/link &lt;الرمز&gt; - ربط حساب تيليجرام بحساب الطالب\\n/youtube الموضوع - بحث عن قوائم وفيديوهات\\n/playlist 1 - فيديوهات القائمة\\n/help - هذه الرسالة');\nconst STATUS = {\n  upload_not_allowed: t('Only course staff can add lectures or playlists.', 'إضافة المحاضرات والقوائم متاحة لفريق المقرر فقط.'),\n  help: HELP,\n  invalid: t('Please send your question as a text message.', 'من فضلك أرسل سؤالك كرسالة نصية.'),\n  rate_limited: t('You are sending messages too quickly. Please wait a minute.', 'أنت ترسل رسائل بسرعة كبيرة. انتظر دقيقة من فضلك.'),\n  not_linked: t('This Telegram account is not linked to a student account yet.\\nSign in to the course app, create a link code, then send <b>/link CODE</b> here. Your instructor can also link your account.', 'حساب تيليجرام هذا غير مرتبط بحساب طالب بعد.\\nسجّل الدخول إلى تطبيق المقرر، وأنشئ رمز ربط، ثم أرسل <b>/link CODE</b> هنا. يمكن لمدرّسك أيضًا ربط حسابك.'),\n  link_invalid: t('That link code is invalid or expired. Create a new one in the course app.', 'رمز الربط غير صحيح أو منتهي الصلاحية. أنشئ رمزًا جديدًا من تطبيق المقرر.'),\n  linked: t('Your Telegram account is now linked. Ask your first question.', 'تم ربط حساب تيليجرام بنجاح. اسأل سؤالك الأول.'),\n  use_private_chat: t('For privacy, use this command in a private chat with the bot.', 'حفاظًا على الخصوصية، استخدم هذا الأمر في محادثة خاصة مع البوت.'),\n  not_enrolled: t('Your student account is not enrolled in this course. Contact your instructor.', 'حساب الطالب غير مسجّل في هذا المقرر. تواصل مع مدرّسك.'),\n  invalid_channel: t('Request rejected.', 'تم رفض الطلب.'),\n};\nconst UNAVAILABLE = t('The assistant is temporarily unavailable. Please try again shortly.', 'المساعد غير متاح مؤقتًا. حاول مرة أخرى بعد قليل.');\n\nconst uploadText = () => {\n  if (x.status === 'unsupported') return t('Only PDF, PowerPoint (.pptx) and Word (.docx) files are supported.', 'الملفات المدعومة فقط: PDF و PowerPoint (.pptx) و Word (.docx).');\n  if (x.status === 'processing_failed') return t('The file was saved but its text could not be read or indexed. Scanned or protected files can fail; try another copy.', 'تم حفظ الملف لكن تعذّرت قراءة نصه أو فهرسته. الملفات الممسوحة ضوئيًا أو المحمية قد تفشل؛ جرّب نسخة أخرى.');\n  if (x.status !== 'study_pack') return UNAVAILABLE;\n  const B = '<b>', E = '</b>', I = '<i>', J = '</i>';\n  const qs = x.questions || [];\n  const head = x.unchanged ? t('This file was already uploaded and has not changed: ', 'هذا الملف مرفوع من قبل ولم يتغير: ')\n    : x.replaced ? t('Lecture updated (new version): ', 'تم تحديث المحاضرة (نسخة جديدة): ') : t('Lecture added: ', 'تمت إضافة المحاضرة: ');\n  let out = B + esc(head + x.file_name) + E + '\\n\\n' + B + t('Summary', 'الملخص') + E + '\\n' + esc(x.summary || t('(no summary available)', '(لا يوجد ملخص)'));\n  if (qs.length) {\n    out += '\\n\\n' + B + t('Practice questions', 'أسئلة للتدريب') + E + '\\n\\n' + qs.map((q) =>\n      B + q.n + '.' + E + ' ' + esc(q.question) + '\\n' + (q.options || []).map((o, i) => 'ABCD'[i] + ') ' + esc(o)).join('\\n') + '\\n' + I + t('page ', 'صفحة ') + q.source_page + J).join('\\n\\n')\n      + '\\n\\n' + t('Reply with /answer followed by your letters, e.g. /answer ' + qs.map(() => 'A').join(' '), 'أرسل /answer ثم حروف إجاباتك، مثال: /answer ' + qs.map(() => 'A').join(' '));\n  } else out += '\\n\\n' + t('The practice questions could not be generated this time.', 'تعذّر إنشاء أسئلة التدريب هذه المرة.');\n  return out;\n};\nlet text;\nif (g.decision === 'duplicate') return [];\nif (!g.decision || g.error || g.message) text = UNAVAILABLE;\nelse if (g.decision !== 'ok') text = STATUS[g.decision] || UNAVAILABLE;\nelse if (n.message_type === 'upload') text = uploadText();\nelse if (g.route === 'question') text = x.output ? esc(x.output) : UNAVAILABLE;\nelse if (g.route === 'quiz') {\n  if (x.status === 'quiz_ready') {\n    const qs = x.questions || [];\n    text = '<b>' + esc(t('Quiz: ', 'اختبار: ') + x.lecture_name) + '</b> (' + qs.length + ')\\n\\n' + qs.map((q) =>\n      '<b>' + q.n + '.</b> ' + esc(q.question) + '\\n' + (q.options || []).map((o, i) => 'ABCD'[i] + ') ' + esc(o)).join('\\n') + '\\n<i>' + esc(x.lecture_name) + t(', page ', '، صفحة ') + q.source_page + '</i>').join('\\n\\n')\n      + '\\n\\n' + t('Reply with /answer followed by your letters, e.g. /answer ' + qs.map(() => 'A').join(' '), 'أرسل /answer ثم حروف إجاباتك، مثال: /answer ' + qs.map(() => 'A').join(' '));\n  } else if (x.status === 'not_found') {\n    const list = ($('Build Core Quiz Request').first().json.available_lectures || []);\n    text = t('Lecture not found. Use /quiz followed by one of these lecture names:', 'لم يتم العثور على المحاضرة. استخدم /quiz ثم أحد أسماء المحاضرات التالية:') + '\\n' + (list.length ? list.map((l) => '- ' + esc(l)).join('\\n') : t('(no indexed lectures yet)', '(لا توجد محاضرات مفهرسة بعد)'));\n  } else text = t('The quiz could not be generated. Please try again later.', 'تعذّر إنشاء الاختبار. حاول لاحقًا.');\n} else if (g.route === 'quiz_answer') {\n  if (x.status === 'graded' || x.status === 'already_submitted') {\n    text = (x.status === 'already_submitted' ? t('You already submitted this quiz. Your result:\\n', 'لقد أرسلت هذا الاختبار من قبل. نتيجتك:\\n') : '')\n      + '<b>' + t('Score: ', 'النتيجة: ') + x.score + ' / ' + x.total + '</b> - ' + esc(x.lecture_name) + '\\n\\n'\n      + (x.review || []).map((r) => r.n + '. ' + (r.is_correct ? t('Correct', 'صحيح') : t('Wrong', 'خطأ')) + ' - ' + t('your answer ', 'إجابتك ') + (r.your_answer || '-') + t(', correct ', '، الصحيحة ') + r.correct_answer\n        + (r.explanation ? '\\n   ' + esc(r.explanation) : '') + ' <i>(' + t('page ', 'صفحة ') + r.source_page + ')</i>').join('\\n');\n  } else if (x.status === 'no_open_quiz') text = t('You have no open quiz. Start one with /quiz &lt;lecture name&gt;.', 'لا يوجد اختبار مفتوح. ابدأ اختبارًا بالأمر /quiz &lt;اسم المحاضرة&gt;.');\n  else text = UNAVAILABLE;\n} else text = UNAVAILABLE;\n\n// Telegram limit is 4096 characters per message; split on line breaks.\nconst MAX = 3500;\nconst parts = [];\nlet cur = '';\nfor (const line of String(text).split('\\n')) {\n  let l = line;\n  while (l.length > MAX) { if (cur) { parts.push(cur); cur = ''; } parts.push(l.slice(0, MAX)); l = l.slice(MAX); }\n  if ((cur + '\\n' + l).length > MAX) { parts.push(cur); cur = l; } else cur = cur ? cur + '\\n' + l : l;\n}\nif (cur) parts.push(cur);\nreturn parts.map((p, i) => ({ json: { chat_id: n.chat_id, text: p, reply_to_message_id: i === 0 ? n.message_id : 0, part: i + 1, parts: parts.length } }));\n"
+      },
+      "id": "6e58b767-4f0e-498b-9a23-14f3eed017ff",
+      "name": "Format Telegram Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8528,
+        1904
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $json.reply_to_message_id }}"
+        }
+      },
+      "id": "d2a5e365-ccf2-4919-adf4-05d50cf00547",
+      "name": "Send Telegram Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9616,
+        2352
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "webhookId": "c134adc0-4560-4512-a6c4-3bceeca4220d",
+      "credentials": {
+        "telegramApi": {
+          "id": "ZmPP1HsJWH3yRQF7",
+          "name": "exams"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r_question",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "question"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "question"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r_quiz",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "quiz"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "quiz"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r_quiz_answer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "quiz_answer"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "quiz_answer"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "reply"
+        }
+      },
+      "id": "f42d2ba5-02f2-42f7-8667-95df8867d522",
+      "name": "Question Or Quiz",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        7728,
+        1744
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "q1",
+              "name": "channel",
+              "value": "telegram",
+              "type": "string"
+            },
+            {
+              "id": "q2",
+              "name": "question",
+              "value": "={{ $(\"Normalize Telegram Message\").first().json.question }}",
+              "type": "string"
+            },
+            {
+              "id": "q3",
+              "name": "conversation_id",
+              "value": "={{ $json.conversation_id }}",
+              "type": "string"
+            },
+            {
+              "id": "q4",
+              "name": "student_pseudo_id",
+              "value": "={{ $json.student_pseudo_id }}",
+              "type": "string"
+            },
+            {
+              "id": "q5",
+              "name": "course_id",
+              "value": "={{ $json.course_id }}",
+              "type": "string"
+            },
+            {
+              "id": "q6",
+              "name": "message_id",
+              "value": "={{ \"tg-\" + $(\"Normalize Telegram Message\").first().json.message_id }}",
+              "type": "string"
+            },
+            {
+              "id": "q7",
+              "name": "message_type",
+              "value": "question",
+              "type": "string"
+            },
+            {
+              "id": "q8",
+              "name": "is_evaluation",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dbe8d782-e501-4875-ac60-69b7a058bcff",
+      "name": "Build Core Question",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        8000,
+        1616
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "NofH90bsdYbJwQ7D",
+          "cachedResultName": "UCA WF-04 – RAG Chatbot"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "90108c29-aa17-49d3-9ed5-8f52140e79a5",
+      "name": "Ask RAG Chatbot (WF-04)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        8224,
+        1616
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $(\"Normalize Telegram Message\").first().json.supabase_url }}/rest/v1/documents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,file_name"
+            },
+            {
+              "name": "course_id",
+              "value": "=eq.{{ $json.course_id }}"
+            },
+            {
+              "name": "status",
+              "value": "eq.indexed"
+            },
+            {
+              "name": "is_active",
+              "value": "eq.true"
+            },
+            {
+              "name": "order",
+              "value": "file_name.asc"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fb702819-94ea-4f16-aa0d-8f1b822b44cb",
+      "name": "List Course Lectures",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8000,
+        1808
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst n = $(\"Normalize Telegram Message\").first().json;\nconst g = $(\"Check Identity And Access\").first().json;\nconst docs = $input.all().map((i) => i.json).filter((d) => d && d.id);\nconst norm = (s) => String(s || '').toLowerCase().replace(/\\.[a-z0-9]+$/, '').trim();\nconst term = norm(n.quiz_lecture);\nlet doc = null;\nif (term) doc = docs.find((d) => d.id === n.quiz_lecture.trim()) || docs.find((d) => norm(d.file_name) === term) || docs.find((d) => norm(d.file_name).includes(term));\nreturn [{ json: {\n  channel: 'telegram', student_pseudo_id: g.student_pseudo_id, course_id: g.course_id,\n  document_id: doc ? doc.id : '00000000-0000-0000-0000-000000000000',\n  question_count: n.quiz_count, difficulty: 'mixed', language: n.language,\n  available_lectures: docs.map((d) => norm(d.file_name)).slice(0, 20),\n} }];\n"
+      },
+      "id": "a9fd5ce8-74ad-47e3-b2f3-431987bfc3b8",
+      "name": "Build Core Quiz Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8224,
+        1808
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ZZhx5c8Wkc5vz01V",
+          "cachedResultName": "UCA WF-07 – Quiz Generator"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "ee0751a3-e6c9-49f4-a5b9-a4094ac1f53b",
+      "name": "Generate Quiz (WF-07)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        8448,
+        1808
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Normalize Telegram Message\").first().json.supabase_url }}/rest/v1/rpc/submit_latest_quiz",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_student: $json.student_pseudo_id, p_answers: $(\"Normalize Telegram Message\").first().json.quiz_answers }) }}",
+        "options": {}
+      },
+      "id": "1f28c152-c620-4043-a3a9-628d5d92a713",
+      "name": "Grade Latest Quiz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8112,
+        1872
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "45b94aa1-b843-4bfc-b828-eec019527929",
+              "leftValue": "={{ String($json.route || \"\").startsWith(\"youtube\") }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "78009f34-7529-4a61-bb5f-9986709e34f2",
+      "name": "Is YouTube Request",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7728,
+        2368
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $(\"Normalize Telegram Message\").first().json.supabase_url }}/rest/v1/bot_last_search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "playlists"
+            },
+            {
+              "name": "student_pseudo_id",
+              "value": "=eq.{{ $json.student_pseudo_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "953446a0-affa-4219-a621-7bd9ac51daea",
+      "name": "Get Last Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7952,
+        2368
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = $(\"Normalize Telegram Message\").first().json;\nconst g = $(\"Check Identity And Access\").first().json;\nconst arg = String(n.yt_arg || '').trim();\nconst list = (($input.first() || {}).json || {}).playlists || [];\nconst linkId = (arg.match(/[?&]list=([A-Za-z0-9_-]{10,64})/) || [])[1] || (/^(PL|UU|OL|FL)[A-Za-z0-9_-]{8,62}$/.test(arg) ? arg : '');\nconst out = { action: 'invalid', query: '', playlist_id: '', language: n.language, max_results: 5, course_id: g.course_id, student_pseudo_id: g.student_pseudo_id };\nif (g.route === 'youtube' && arg.length >= 2) {\n  if (linkId) Object.assign(out, { action: 'videos', playlist_id: linkId, max_results: 10 });\n  else Object.assign(out, { action: 'search', query: arg });\n} else if (g.route === 'youtube_videos') {\n  const picked = /^\\d{1,2}$/.test(arg) ? (list[Number(arg) - 1] || {}).playlist_id : linkId;\n  if (picked) Object.assign(out, { action: 'videos', playlist_id: picked, max_results: 10 });\n} else if (g.route === 'youtube_add' && linkId) Object.assign(out, { action: 'add', playlist_id: linkId });\nreturn [{ json: out }];\n"
+      },
+      "id": "80904aad-211f-473c-90f6-04dc6d274b13",
+      "name": "Build YouTube Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8176,
+        2368
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "7b5864c4-845f-4288-bca8-7a56ea8e0ae0",
+              "leftValue": "={{ $json.action === \"add\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "daf21296-cc11-45d9-be1e-13c68e62a305",
+      "name": "Is Playlist Add",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8400,
+        2368
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Normalize Telegram Message\").first().json.supabase_url }}/rest/v1/course_playlists?on_conflict=course_id,playlist_id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ course_id: $json.course_id, playlist_id: $json.playlist_id, url: \"https://www.youtube.com/playlist?list=\" + $json.playlist_id, added_via: \"manual\", is_active: true }) }}",
+        "options": {}
+      },
+      "id": "4dccef5b-85d1-47aa-94f2-736f7eca598f",
+      "name": "Save Course Playlist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8624,
+        2208
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ykAwdnfndDd2gQUr",
+          "cachedResultName": "UCA WF-19 – YouTube Playlist Search"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "8f7f78de-5ca1-444c-86cf-23c68509146a",
+      "name": "Search YouTube (WF-19)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        8624,
+        2448
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "878425ba-d1b0-4968-b435-d928c883dfe0",
+              "leftValue": "={{ $(\"Build YouTube Request\").first().json.action === \"search\" && ($json.playlists || []).length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f958cec8-7c78-4608-96e3-46ad1fa243fc",
+      "name": "Has New Playlists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8848,
+        2448
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Normalize Telegram Message\").first().json.supabase_url }}/rest/v1/bot_last_search?on_conflict=student_pseudo_id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ student_pseudo_id: $(\"Build YouTube Request\").first().json.student_pseudo_id, playlists: $json.playlists, updated_at: $now.toISO() }) }}",
+        "options": {}
+      },
+      "id": "a62462f5-99d5-48bc-bb00-dccb39d9e765",
+      "name": "Remember Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9072,
+        2368
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = $(\"Normalize Telegram Message\").first().json;\nconst r = $(\"Build YouTube Request\").first().json;\nconst x = $input.first().json || {};\nconst ar = n.language === 'ar';\nconst t = (en, a) => (ar ? a : en);\nconst bold = (s) => '<b>' + s + '</b>';\nconst esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst link = (u) => esc(u);\nconst P = \"/\";\nconst down = t('YouTube search is unavailable right now. Try again later.', 'البحث في يوتيوب غير متاح الآن. حاول لاحقًا.');\nconst rows = (items) => items.map((v, i) => (i + 1) + '. ' + esc(v.title) + (v.channel_title ? ' - ' + esc(v.channel_title) : '') + '\\n' + link(v.url)).join('\\n');\nlet text;\nif (r.action === 'invalid') text = t('Use: ' + P + 'youtube topic\\nThen: ' + P + 'playlist 1 (or a playlist link)', 'اكتب: ' + P + 'youtube الموضوع\\nوبعدها: ' + P + 'playlist 1 (أو رابط بلاي ليست)');\nelse if (r.action === 'add') text = x.error || x.message || x.code ? t('Could not save the playlist.', 'تعذّر حفظ البلاي ليست.') : t('Playlist added to the course.', 'تمت إضافة البلاي ليست للمقرر.');\nelse {\n  const y = $(\"Search YouTube (WF-19)\").first().json || {};\n  const pl = y.playlists || [];\n  const vd = y.videos || [];\n  if (y.status !== 'ok') text = down;\n  else if (!pl.length && !vd.length) text = t('No results. Try other words.', 'مفيش نتائج. جرّب كلمات تانية.');\n  else {\n    const parts = [];\n    if (pl.length) parts.push(bold(t('Playlists', 'قوائم التشغيل')) + '\\n' + rows(pl) + '\\n' + t('To see the videos send: ' + P + 'playlist 1', 'لعرض فيديوهات قائمة ابعت: ' + P + 'playlist 1'));\n    if (vd.length) parts.push(bold(t('Videos', 'الفيديوهات')) + '\\n' + rows(vd.slice(0, 10)));\n    text = parts.join('\\n\\n');\n  }\n}\nconst out = [];\nlet cur = '';\nfor (const line of text.split('\\n')) {\n  if (cur && (cur + '\\n' + line).length > 3500) { out.push(cur); cur = line; } else cur = cur ? cur + '\\n' + line : line;\n}\nif (cur) out.push(cur);\nreturn out.map((p, i) => ({ json: { chat_id: n.chat_id, text: p, reply_to_message_id: i === 0 ? n.message_id : 0 } }));\n"
+      },
+      "id": "d5bc1b7b-0cfe-4569-bfd3-a71e8ad40770",
+      "name": "Format YouTube Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9296,
+        2368
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Message": {
+      "main": [
+        [
+          {
+            "node": "Normalize Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Telegram Message": {
+      "main": [
+        [
+          {
+            "node": "Check Identity And Access",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Identity And Access": {
+      "main": [
+        [
+          {
+            "node": "Is Lecture Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Lecture Upload": {
+      "main": [
+        [
+          {
+            "node": "Download Lecture File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is YouTube Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Lecture File": {
+      "main": [
+        [
+          {
+            "node": "Attach File Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach File Name": {
+      "main": [
+        [
+          {
+            "node": "Lecture Study Pack (WF-20)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Telegram Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Question Or Quiz": {
+      "main": [
+        [
+          {
+            "node": "Build Core Question",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Course Lectures",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Grade Latest Quiz",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Core Question": {
+      "main": [
+        [
+          {
+            "node": "Ask RAG Chatbot (WF-04)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask RAG Chatbot (WF-04)": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Course Lectures": {
+      "main": [
+        [
+          {
+            "node": "Build Core Quiz Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Core Quiz Request": {
+      "main": [
+        [
+          {
+            "node": "Generate Quiz (WF-07)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Quiz (WF-07)": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grade Latest Quiz": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is YouTube Request": {
+      "main": [
+        [
+          {
+            "node": "Get Last Search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Question Or Quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Last Search": {
+      "main": [
+        [
+          {
+            "node": "Build YouTube Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build YouTube Request": {
+      "main": [
+        [
+          {
+            "node": "Is Playlist Add",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Playlist Add": {
+      "main": [
+        [
+          {
+            "node": "Save Course Playlist",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search YouTube (WF-19)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Course Playlist": {
+      "main": [
+        [
+          {
+            "node": "Format YouTube Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search YouTube (WF-19)": {
+      "main": [
+        [
+          {
+            "node": "Has New Playlists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Playlists": {
+      "main": [
+        [
+          {
+            "node": "Remember Search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format YouTube Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember Search": {
+      "main": [
+        [
+          {
+            "node": "Format YouTube Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format YouTube Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lecture Study Pack (WF-20)": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedMode": "fixed",
+    "availableInMCP": true
+  },
+  "versionId": "9bfa9858-2bc1-4f60-81ff-6cef25ba8e2f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "99e59df1-71c8-4104-8452-424ef65f2712",
+      "name": "Answer a question",
+      "nodeIds": [
+        "dbe8d782-e501-4875-ac60-69b7a058bcff",
+        "90108c29-aa17-49d3-9ed5-8f52140e79a5"
+      ],
+      "description": "Normalized question → WF-04 RAG chatbot (citations, WF-05 logging)"
+    },
+    {
+      "id": "63d7d463-d07d-4e75-8970-c278f1c45455",
+      "name": "Verify student identity",
+      "nodeIds": [
+        "4ec03353-ced2-445e-bdcc-2a04107d0fa1",
+        "5604e46d-3f7f-47c9-bfbb-635f8555afeb"
+      ],
+      "description": "Normalize the Telegram update, then Supabase gateway_prepare: duplicate guard, rate limit, link code, identity, course access"
+    },
+    {
+      "id": "a9153227-37aa-44e9-8188-a18b179d8fb6",
+      "name": "Generate a quiz",
+      "nodeIds": [
+        "fb702819-94ea-4f16-aa0d-8f1b822b44cb",
+        "a9fd5ce8-74ad-47e3-b2f3-431987bfc3b8",
+        "ee0751a3-e6c9-49f4-a5b9-a4094ac1f53b"
+      ],
+      "description": "Match the lecture by name → WF-07 quiz without answers"
+    },
+    {
+      "id": "91e540c9-94f7-4bbb-b2b1-c60738fb9ff2",
+      "name": "Save uploaded lecture",
+      "nodeIds": [
+        "ee75e904-b9b8-4b34-a5a1-bae811812bed",
+        "ddb621d1-d30e-4ac2-9ac3-c8525888b736",
+        "7dd56ee7-0e9e-404a-b15f-e3d65190c0ba"
+      ],
+      "description": "Downloads the file the student sent and hands it to WF-01, which stores it in the lectures folder for processing"
+    }
+  ],
+  "id": "cKplkNVSj8dI9COL",
+  "tags": []
+}

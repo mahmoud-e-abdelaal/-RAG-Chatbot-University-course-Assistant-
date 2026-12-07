@@ -1,0 +1,813 @@
+{
+  "name": "UCA WF-14 – YouTube Lecture Videos",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "5cd8fb36-e362-4ff9-87f9-9425325f71a3",
+      "name": "Every Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -576,
+        -704
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "v1",
+              "name": "supabase_url",
+              "value": "https://zswaterqyqblfpsttznz.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "v2",
+              "name": "course_id",
+              "value": "CS101",
+              "type": "string"
+            },
+            {
+              "id": "v4",
+              "name": "notify_to",
+              "value": "<__PLACEHOLDER_VALUE__Instructor email shown in To: (students are added as BCC)__>",
+              "type": "string"
+            },
+            {
+              "id": "v5",
+              "name": "caption_language",
+              "value": "en",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7f1ab8ee-ccb3-46ef-a266-c6bcbe76f707",
+      "name": "Video Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -304,
+        -576
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "playlistItem",
+        "operation": "getAll",
+        "playlistId": "={{ $json.playlist_id }}",
+        "part": [
+          "snippet",
+          "contentDetails",
+          "status"
+        ],
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "c1220997-44a1-43d1-9de7-2b782eeceac7",
+      "name": "Get Playlist Videos",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -576
+      ],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "mbhmDfgDbrEpolw8",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $(\"Video Settings\").first().json.supabase_url }}/rest/v1/documents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "drive_file_id"
+            },
+            {
+              "name": "drive_file_id",
+              "value": "like.yt:*"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3907588-0930-4c7e-90bc-f87ace01fe5d",
+      "name": "Find Known Videos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        144,
+        -576
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// One new video per run keeps each WF-03 call to a single document.\nconst s = $('Video Settings').first().json;\nconst known = new Set($('Find Known Videos').all().map((i) => String(i.json.drive_file_id || '')).filter(Boolean));\nconst courseOf = new Map($('Get Course Playlists').all().map((i) => [i.json.playlist_id, i.json.course_id]));\nconst videos = $('Get Playlist Videos').all().map((i) => i.json).map((v) => ({\n  video_id: (v.contentDetails && v.contentDetails.videoId) || (v.snippet && v.snippet.resourceId && v.snippet.resourceId.videoId) || '',\n  title: String((v.snippet && v.snippet.title) || '').trim(),\n  course_id: courseOf.get(v.snippet && v.snippet.playlistId) || s.course_id,\n  position: Number((v.snippet && v.snippet.position) || 0),\n  privacy: String((v.status && v.status.privacyStatus) || 'public'),\n})).filter((v) => v.video_id && v.title && v.privacy !== 'private' && v.title !== 'Private video' && v.title !== 'Deleted video');\nconst fresh = videos.filter((v) => !known.has('yt:' + v.video_id)).sort((a, b) => a.position - b.position);\nif (!fresh.length) return [];\nconst v = fresh[0];\nreturn [{ json: { video_id: v.video_id, title: v.title.slice(0, 200), url: 'https://www.youtube.com/watch?v=' + v.video_id, course_id: v.course_id, remaining_new: fresh.length - 1 } }];\n"
+      },
+      "id": "c485a4bb-b8a3-45e2-a03f-583c09b7f876",
+      "name": "Pick Next New Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        -576
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/captions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            },
+            {
+              "name": "videoId",
+              "value": "={{ $json.video_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1aa1fda8-2d60-46c3-973d-5bea2d2a09fe",
+      "name": "List Caption Tracks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        -576
+      ],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "mbhmDfgDbrEpolw8",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst v = $('Pick Next New Video').first().json;\nconst lang = String($('Video Settings').first().json.caption_language || 'en').toLowerCase();\nconst tracks = (($input.first().json || {}).items || []).map((t) => ({ id: t.id, language: String((t.snippet && t.snippet.language) || '').toLowerCase(), kind: String((t.snippet && t.snippet.trackKind) || '').toLowerCase() }));\nconst rank = (t) => (t.kind === 'standard' ? 0 : 2) + (t.language.startsWith(lang) ? 0 : 1);\ntracks.sort((a, b) => rank(a) - rank(b));\nconst best = tracks[0];\nreturn [{ json: { ...v, caption_id: best ? best.id : '', caption_language: best ? best.language : '', caption_kind: best ? best.kind : '', has_captions: !!best } }];\n"
+      },
+      "id": "b05b4e61-d55a-4ae1-a5f7-e28fc4f239c5",
+      "name": "Choose Caption Track",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -576
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.has_captions }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5e4d4452-39d5-4b39-9bde-a97caf1356fb",
+      "name": "Has Captions",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        704,
+        -704
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://www.googleapis.com/youtube/v3/captions/{{ $json.caption_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "tfmt",
+              "value": "vtt"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "vtt"
+            }
+          }
+        }
+      },
+      "id": "cacfe6cb-5400-47d7-b3c2-22ffb52a01fc",
+      "name": "Download Captions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        976,
+        -672
+      ],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "mbhmDfgDbrEpolw8",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst v = $('Choose Caption Track').first().json;\nconst raw = String($input.first().json.vtt || '');\nconst toSec = (t) => { const p = t.trim().split(' ')[0].replace(',', '.').split(':').map(Number); return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1]; };\nconst lines = raw.split(/\\r?\\n/);\nconst cues = [];\nfor (let i = 0; i < lines.length; i++) {\n  if (!lines[i].includes('-->')) continue;\n  const start = Math.floor(toSec(lines[i].split('-->')[0]) || 0);\n  const text = [];\n  for (i = i + 1; i < lines.length && lines[i].trim() !== ''; i++) text.push(lines[i].replace(/<[^>]*>/g, '').trim());\n  const t = text.join(' ').replace(/ +/g, ' ').trim();\n  if (t && (!cues.length || cues[cues.length - 1].text !== t)) cues.push({ start, text: t });\n}\nconst fmt = (s) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };\nconst chunks = [];\nlet cur = null;\nfor (const c of cues) {\n  if (cur && (c.start - cur.start >= 90 || cur.parts.join(' ').length >= 1000)) { chunks.push(cur); cur = null; }\n  if (!cur) cur = { start: c.start, parts: [] };\n  cur.parts.push(c.text);\n}\nif (cur && cur.parts.length) chunks.push(cur);\nif (!chunks.length) throw new Error('Transcript for video ' + v.video_id + ' has no text');\nreturn chunks.map((c, i) => ({ json: {\n  course_id: v.course_id, lecture_name: v.title, page_number: Math.floor(c.start / 60) + 1, chunk_index: i, file_version: 1,\n  text: '[' + fmt(c.start) + '] ' + c.parts.join(' '), start_seconds: c.start, is_last_batch: true, expected_chunk_count: chunks.length,\n} }));\n"
+      },
+      "id": "d9937dea-241b-43b7-a82c-ce3349a7bffc",
+      "name": "Build Timed Chunks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Video Settings\").first().json.supabase_url }}/rest/v1/documents?on_conflict=drive_file_id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ drive_file_id: \"yt:\" + $(\"Choose Caption Track\").first().json.video_id, course_id: $(\"Choose Caption Track\").first().json.course_id, file_name: $(\"Choose Caption Track\").first().json.title, mime_type: \"video/youtube\", checksum: \"youtube:\" + $(\"Choose Caption Track\").first().json.video_id, version: 1, status: \"processing\", is_active: true, chunk_count: $(\"Build Timed Chunks\").all().length, source_type: \"youtube\", source_url: $(\"Choose Caption Track\").first().json.url }) }}",
+        "options": {}
+      },
+      "id": "72bc711b-3629-4e5a-9e88-58cbb9268621",
+      "name": "Save Video Document",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1424,
+        -672
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst doc = $('Save Video Document').first().json;\nconst id = doc.id || (Array.isArray(doc) && doc[0] && doc[0].id);\nif (!id) throw new Error('Supabase did not return the video document id');\nreturn $('Build Timed Chunks').all().map((i) => ({ json: { ...i.json, document_id: id } }));\n"
+      },
+      "id": "5b2f615d-c57d-4625-a842-b57141b3eef7",
+      "name": "Attach Document ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "O677meWnklXC3Bku",
+          "cachedResultName": "UCA WF-03 – Embeddings & Supabase Vector Storage"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "161d5bed-a1aa-45ea-b417-c16394ccec65",
+      "name": "Index Video Chunks (WF-03)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1872,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Video Settings\").first().json.supabase_url }}/rest/v1/rpc/set_chunk_timestamps",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_rows: $(\"Attach Document ID\").all().map(i => ({ id: i.json.document_id + \":v1:\" + i.json.chunk_index, start_seconds: i.json.start_seconds })) }) }}",
+        "options": {}
+      },
+      "id": "095d2fc5-07e1-4006-90f8-306475ee76ce",
+      "name": "Save Timestamps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2096,
+        -672
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Video Settings\").first().json.supabase_url }}/rest/v1/rpc/course_roster_emails",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_course_id: $(\"Choose Caption Track\").first().json.course_id }) }}",
+        "options": {}
+      },
+      "id": "4777fe64-1291-4388-a2c2-5ace9ce8867c",
+      "name": "Get Roster Emails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1504,
+        -672
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst v = $('Choose Caption Track').first().json;\nconst s = $('Video Settings').first().json;\nconst esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst emails = [...new Set($input.all().map((i) => String(i.json.email || '').trim().toLowerCase()).filter(Boolean))];\nconst html = '<p>A new lecture video was added to <b>' + esc(v.course_id) + '</b>:</p>'\n  + '<p><a href=\"' + esc(v.url) + '\">' + esc(v.title) + '</a></p>'\n  + '<p>You can now ask the course assistant about this video. Answers cite the video with a timestamp.</p>'\n  + '<p dir=\"rtl\">تمت إضافة فيديو محاضرة جديد. يمكنك الآن سؤال المساعد عنه، وستتضمن الإجابات توقيت المقطع.</p>';\nreturn [{ json: { to: s.notify_to, bcc: emails.join(','), subject: 'New lecture video: ' + v.title, html, student_count: emails.length } }];\n"
+      },
+      "id": "37c45572-fbac-42bd-a453-8e55562a77e9",
+      "name": "Build Video Announcement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1728,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "NSCGF1mGMllScbiP",
+          "cachedResultName": "UCA WF-18 – Send Notification (Gmail / Outlook)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9f9b4a77-ec78-436f-8874-76f25936def5",
+      "name": "Notify Students (WF-18)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1952,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $(\"Video Settings\").first().json.supabase_url }}/rest/v1/documents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "drive_file_id",
+              "value": "=eq.yt:{{ $(\"Choose Caption Track\").first().json.video_id }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ notified_at: $now.toISO() }) }}",
+        "options": {}
+      },
+      "id": "efec5e4c-2fe5-4de4-9dde-dcbfd9049b75",
+      "name": "Mark Video Notified",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2176,
+        -672
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Video Settings\").first().json.supabase_url }}/rest/v1/documents?on_conflict=drive_file_id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ drive_file_id: \"yt:\" + $(\"Choose Caption Track\").first().json.video_id, course_id: $(\"Choose Caption Track\").first().json.course_id, file_name: $(\"Choose Caption Track\").first().json.title, mime_type: \"video/youtube\", checksum: \"youtube:\" + $(\"Choose Caption Track\").first().json.video_id, version: 1, status: \"unsupported\", is_active: false, source_type: \"youtube\", source_url: $(\"Choose Caption Track\").first().json.url }) }}",
+        "options": {}
+      },
+      "id": "a1eeea12-aea2-4c6e-8aa0-f6cc500d9afd",
+      "name": "Record Video Without Captions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1088,
+        -608
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $(\"Video Settings\").first().json.supabase_url }}/rest/v1/course_playlists",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "playlist_id,course_id"
+            },
+            {
+              "name": "is_active",
+              "value": "eq.true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4efbb37-9638-48cd-bbd1-5b7ccda95952",
+      "name": "Get Course Playlists",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -192,
+        -384
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Hour": {
+      "main": [
+        [
+          {
+            "node": "Video Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Settings": {
+      "main": [
+        [
+          {
+            "node": "Get Course Playlists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Playlist Videos": {
+      "main": [
+        [
+          {
+            "node": "Find Known Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Known Videos": {
+      "main": [
+        [
+          {
+            "node": "Pick Next New Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Next New Video": {
+      "main": [
+        [
+          {
+            "node": "List Caption Tracks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Caption Tracks": {
+      "main": [
+        [
+          {
+            "node": "Choose Caption Track",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose Caption Track": {
+      "main": [
+        [
+          {
+            "node": "Has Captions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Captions": {
+      "main": [
+        [
+          {
+            "node": "Download Captions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Video Without Captions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Captions": {
+      "main": [
+        [
+          {
+            "node": "Build Timed Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Video Without Captions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Timed Chunks": {
+      "main": [
+        [
+          {
+            "node": "Save Video Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Video Document": {
+      "main": [
+        [
+          {
+            "node": "Attach Document ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Document ID": {
+      "main": [
+        [
+          {
+            "node": "Index Video Chunks (WF-03)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Index Video Chunks (WF-03)": {
+      "main": [
+        [
+          {
+            "node": "Save Timestamps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Timestamps": {
+      "main": [
+        [
+          {
+            "node": "Get Roster Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Roster Emails": {
+      "main": [
+        [
+          {
+            "node": "Build Video Announcement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Video Announcement": {
+      "main": [
+        [
+          {
+            "node": "Notify Students (WF-18)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Students (WF-18)": {
+      "main": [
+        [
+          {
+            "node": "Mark Video Notified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Course Playlists": {
+      "main": [
+        [
+          {
+            "node": "Get Playlist Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "af9a1470-c38d-44ff-b641-dc934efce6d3",
+  "meta": {
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "c3ed545c-c332-4105-a1db-b4b674bb3e60",
+      "name": "Pick a caption track",
+      "nodeIds": [
+        "1aa1fda8-2d60-46c3-973d-5bea2d2a09fe",
+        "b05b4e61-d55a-4ae1-a5f7-e28fc4f239c5"
+      ],
+      "description": "Prefer instructor-uploaded captions in the course language, then auto captions"
+    },
+    {
+      "id": "dca5a435-8880-4133-afc4-a0d458412964",
+      "name": "Tell students",
+      "nodeIds": [
+        "4777fe64-1291-4388-a2c2-5ace9ce8867c",
+        "37c45572-fbac-42bd-a453-8e55562a77e9",
+        "9f9b4a77-ec78-436f-8874-76f25936def5",
+        "efec5e4c-2fe5-4de4-9dde-dcbfd9049b75"
+      ],
+      "description": "Roster emails as BCC → WF-18 (Gmail/Outlook) → notified_at"
+    }
+  ],
+  "id": "RRAfXFV24IRUqW89",
+  "tags": []
+}

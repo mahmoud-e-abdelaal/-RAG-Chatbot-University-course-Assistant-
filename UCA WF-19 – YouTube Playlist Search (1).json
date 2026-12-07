@@ -1,0 +1,541 @@
+{
+  "name": "UCA WF-19 – YouTube Playlist Search",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "d200ae0e-dc2c-4f96-b21d-5f9208c5dfe6",
+      "name": "Playlist Search Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        752,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Input: query (required), max_results (1-10, default 5), language (en|ar), channel_id (optional), cache_days (default 7)\nconst i = $input.first().json || {};\nconst query = String(i.query || '').replace(/\\s+/g, ' ').trim().slice(0, 150);\nconst language = i.language === 'ar' ? 'ar' : 'en';\nconst max = Math.min(10, Math.max(1, parseInt(i.max_results, 10) || 5));\nconst channel_id = /^UC[A-Za-z0-9_-]{20,}$/.test(String(i.channel_id || '')) ? String(i.channel_id) : '';\nconst playlist_id = /^[A-Za-z0-9_-]{10,64}$/.test(String(i.playlist_id || '')) ? String(i.playlist_id) : '';\nconst cache_days = playlist_id ? 1 : Math.min(30, Math.max(0, parseInt(i.cache_days, 10) || 7));\nconst since = new Date(Date.now() - cache_days * 86400000).toISOString();\nconst cache_key = playlist_id ? ['items', playlist_id, max].join('|') : ['v2', query.toLowerCase(), language, max, channel_id].join('|');\nreturn [{ json: { query, language, max_results: max, channel_id, cache_key, since, playlist_id, valid: !!playlist_id || query.length >= 2, supabase_url: 'https://zswaterqyqblfpsttznz.supabase.co' } }];\n"
+      },
+      "id": "a49275bd-8424-4621-a71d-e8c913dd718c",
+      "name": "Prepare Search",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "hv",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "89f2fb20-199e-4663-a959-5d01f16dd256",
+      "name": "Has Search Text",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $(\"Prepare Search\").first().json.supabase_url }}/rest/v1/youtube_search_cache",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "results,source"
+            },
+            {
+              "name": "cache_key",
+              "value": "=eq.{{ $(\"Prepare Search\").first().json.cache_key }}"
+            },
+            {
+              "name": "created_at",
+              "value": "=gte.{{ $(\"Prepare Search\").first().json.since }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f32da917-5e3b-482b-bef5-f9a559d2ee14",
+      "name": "Check Search Cache",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1472,
+        624
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "ch",
+              "leftValue": "={{ Array.isArray($json.results) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d063cf82-83d2-4b50-9a76-447469e9293f",
+      "name": "Cached Results Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1696,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst p = $('Prepare Search').first().json;\nconst row = $input.first().json;\nconst all = row.results || [];\nconst playlists = all.filter((x) => x.kind !== 'video');\nconst videos = all.filter((x) => x.kind === 'video');\nreturn [{ json: { status: 'ok', source: row.source, cached: true, query: p.query, playlists, videos, count: playlists.length } }];\n"
+      },
+      "id": "660353f6-07cc-4579-b1d8-c44bfca7f296",
+      "name": "Return Cached Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ \"https://www.googleapis.com/youtube/v3/\" + ($(\"Prepare Search\").first().json.playlist_id ? \"playlistItems\" : \"search\") }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={{ JSON.stringify($(\"Prepare Search\").first().json.playlist_id ? { part: \"snippet\", playlistId: $(\"Prepare Search\").first().json.playlist_id, maxResults: 25 } : Object.assign({ part: \"snippet\", type: \"video,playlist\", q: $(\"Prepare Search\").first().json.query, maxResults: 25, relevanceLanguage: $(\"Prepare Search\").first().json.language, safeSearch: \"strict\" }, $(\"Prepare Search\").first().json.channel_id ? { channelId: $(\"Prepare Search\").first().json.channel_id } : {})) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "7d0b02af-9a1f-4def-b598-3de7a74c288f",
+      "name": "Search YouTube API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        720
+      ],
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "Iv2n7b5ffinhuWMr",
+          "name": "YouTube Data API key (Abdo_mohamed)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Normalizes a YouTube search response, a playlistItems response, or Apify rows (playlists only).\nconst p = $('Prepare Search').first().json;\nconst rows = $input.all().map((i) => i.json || {});\nconst clean = (s, n) => String(s || '').replace(/[<>]/g, '').replace(/\\s+/g, ' ').trim().slice(0, n);\nlet source = 'youtube';\nlet list = [];\nlet failed = false;\nconst first = rows[0] || {};\nif (Array.isArray(first.items)) {\n  list = first.items.map((x) => {\n    const sn = x.snippet || {};\n    const id = x.id || {};\n    const video = p.playlist_id ? (sn.resourceId || {}).videoId : id.videoId;\n    const playlist = p.playlist_id ? '' : id.playlistId;\n    return { kind: video ? 'video' : 'playlist', id: video || playlist || '', title: clean(sn.title, 200),\n      channel_title: clean(sn.videoOwnerChannelTitle || sn.channelTitle, 120), channel_id: sn.channelId || '' };\n  }).filter((x) => x.title !== 'Private video' && x.title !== 'Deleted video');\n} else {\n  source = 'apify';\n  const ok = p.playlist_id ? [] : rows.filter((x) => x && x.playlistId && (!x.type || x.type === 'playlist'));\n  failed = ok.length === 0 && (!!p.playlist_id || rows.some((x) => x && (x.error || x.message)));\n  list = ok.map((x) => ({ kind: 'playlist', id: x.playlistId, title: clean(x.title, 200), channel_title: clean(x.channelName, 120), channel_id: x.channelId || '' }));\n}\nif (p.channel_id) list = list.filter((x) => x.channel_id === p.channel_id);\nconst seen = new Set();\nlist = list.filter((x) => /^[A-Za-z0-9_-]{10,64}$/.test(x.id) && !seen.has(x.id) && seen.add(x.id));\nconst playlists = list.filter((x) => x.kind === 'playlist').slice(0, p.max_results)\n  .map((x) => ({ ...x, playlist_id: x.id, url: 'https://www.youtube.com/playlist?list=' + x.id }));\nconst videos = list.filter((x) => x.kind === 'video').slice(0, p.playlist_id ? 25 : p.max_results)\n  .map((x) => ({ ...x, video_id: x.id, url: 'https://www.youtube.com/watch?v=' + x.id + (p.playlist_id ? '&list=' + p.playlist_id : '') }));\nconst results = [...playlists, ...videos];\nreturn [{ json: { status: failed ? 'unavailable' : 'ok', source, cached: false, query: p.query, cache_key: p.cache_key, playlists, videos, results, count: playlists.length, total: results.length } }];\n"
+      },
+      "id": "eb5e41d9-980a-45cc-8a74-30f9b4f5eda6",
+      "name": "Format Playlist Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2368,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/khadinakbar~youtube-search-scraper/run-sync-get-dataset-items?timeout=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ searchQueries: [$(\"Prepare Search\").first().json.query], maxResultsPerQuery: $(\"Prepare Search\").first().json.max_results, resultType: \"playlist\", sortBy: \"relevance\", language: $(\"Prepare Search\").first().json.language, country: $(\"Prepare Search\").first().json.language === \"ar\" ? \"EG\" : \"US\", fallbackMode: \"auto\" }) }}",
+        "options": {
+          "timeout": 75000
+        }
+      },
+      "id": "af3b290d-7749-4377-8d12-d80ef69413d8",
+      "name": "Search With Apify (Fallback)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2144,
+        800
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "kFvxTYA5fJIvPaYL",
+          "name": "Apify API token (Abdo_mohamed) 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "i1",
+              "name": "status",
+              "value": "invalid",
+              "type": "string"
+            },
+            {
+              "id": "i2",
+              "name": "query",
+              "value": "={{ $json.query }}",
+              "type": "string"
+            },
+            {
+              "id": "i3",
+              "name": "playlists",
+              "value": "[]",
+              "type": "array"
+            },
+            {
+              "id": "i4",
+              "name": "count",
+              "value": 0,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ffd0a251-4420-4945-9c22-919cdb0cdabb",
+      "name": "Invalid Search Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1584,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "wc",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "wc2",
+              "leftValue": "={{ $json.total }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a13fbc95-c659-4e23-abb6-a27b8cdb5863",
+      "name": "Worth Caching",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Prepare Search\").first().json.supabase_url }}/rest/v1/youtube_search_cache?on_conflict=cache_key",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ cache_key: $json.cache_key, query: $json.query || \"playlist items\", source: $json.source, results: $json.results, created_at: $now.toISO() }) }}",
+        "options": {}
+      },
+      "id": "46f07522-067c-41d3-a80a-921ca03a3ba2",
+      "name": "Save Search Cache",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2224,
+        528
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst r = $('Format Playlist Results').first().json;\nreturn [{ json: { status: r.status, source: r.source, cached: false, query: r.query, playlists: r.playlists, videos: r.videos, count: r.count } }];\n"
+      },
+      "id": "170e41c4-5466-4f52-bf87-38080bfcc70f",
+      "name": "Return Search Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        608
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Playlist Search Request": {
+      "main": [
+        [
+          {
+            "node": "Prepare Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Search": {
+      "main": [
+        [
+          {
+            "node": "Has Search Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Search Text": {
+      "main": [
+        [
+          {
+            "node": "Check Search Cache",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid Search Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Search Cache": {
+      "main": [
+        [
+          {
+            "node": "Cached Results Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cached Results Found": {
+      "main": [
+        [
+          {
+            "node": "Return Cached Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search YouTube API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search YouTube API": {
+      "main": [
+        [
+          {
+            "node": "Format Playlist Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search With Apify (Fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Playlist Results": {
+      "main": [
+        [
+          {
+            "node": "Worth Caching",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search With Apify (Fallback)": {
+      "main": [
+        [
+          {
+            "node": "Format Playlist Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worth Caching": {
+      "main": [
+        [
+          {
+            "node": "Save Search Cache",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Search Cache": {
+      "main": [
+        [
+          {
+            "node": "Return Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "a2f103c2-7c68-4815-857d-ce78392c1a72",
+  "meta": {
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "bb5048d1-8902-4c66-bbd9-a8f9f9859cd5",
+      "name": "Search YouTube playlists",
+      "nodeIds": [
+        "f32da917-5e3b-482b-bef5-f9a559d2ee14",
+        "d063cf82-83d2-4b50-9a76-447469e9293f",
+        "660353f6-07cc-4579-b1d8-c44bfca7f296",
+        "7d0b02af-9a1f-4def-b598-3de7a74c288f",
+        "af3b290d-7749-4377-8d12-d80ef69413d8",
+        "eb5e41d9-980a-45cc-8a74-30f9b4f5eda6"
+      ],
+      "description": "Reuse a cached search from the last 7 days; otherwise official YouTube API first, Apify scraper only when the API call fails or quota runs out"
+    },
+    {
+      "id": "c536bbea-803f-4be8-b1ea-62853835a6ca",
+      "name": "Cache and return",
+      "nodeIds": [
+        "a13fbc95-c659-4e23-abb6-a27b8cdb5863",
+        "46f07522-067c-41d3-a80a-921ca03a3ba2",
+        "170e41c4-5466-4f52-bf87-38080bfcc70f"
+      ],
+      "description": "Store non-empty results, then return status, source and playlists"
+    }
+  ],
+  "id": "ykAwdnfndDd2gQUr",
+  "tags": []
+}
