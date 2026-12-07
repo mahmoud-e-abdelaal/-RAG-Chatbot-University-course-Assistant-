@@ -1,0 +1,428 @@
+{
+  "name": "UCA WF-08 – Error Handling & Monitoring",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "909c4d63-0aa1-41f5-9708-7fcbbdec498a",
+      "name": "Workflow Failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "m1",
+              "name": "supabase_url",
+              "value": "https://zswaterqyqblfpsttznz.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "m2",
+              "name": "admin_email",
+              "value": "<__PLACEHOLDER_VALUE__Admin email for failure alerts__>",
+              "type": "string"
+            },
+            {
+              "id": "m3",
+              "name": "n8n_base_url",
+              "value": "https://abdo2005.app.n8n.cloud",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "5ef72ea0-80cb-42f6-9f1f-bf69cf993669",
+      "name": "Monitoring Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst j = $json;\nconst ex = j.execution || {};\nconst tr = j.trigger || {};\nconst err = ex.error || tr.error || {};\nconst message = String(err.message || err.description || 'Unknown error').slice(0, 2000);\nconst http = Number(err.httpCode || (err.cause && err.cause.status) || 0);\nconst temporary = /timeout|timed out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|socket hang up|rate limit|too many requests|quota|temporarily|unavailable|overloaded|503|502|504|429/i.test(message) || [408, 429, 500, 502, 503, 504].includes(http);\nconst unsupported = /unsupported (file|mime)/i.test(message);\nconst isRetry = Boolean(ex.retryOf);\nreturn { json: {\n  supabase_url: j.supabase_url, admin_email: j.admin_email, n8n_base_url: j.n8n_base_url,\n  workflow_name: (j.workflow && j.workflow.name) || 'unknown', workflow_id: (j.workflow && j.workflow.id) || null,\n  execution_id: ex.id ? String(ex.id) : null, execution_url: ex.url || null, mode: ex.mode || tr.mode || null,\n  node_name: ex.lastNodeExecuted || (tr.error && tr.error.node && tr.error.node.name) || null,\n  error_message: message, error_class: temporary ? 'temporary' : 'permanent',\n  retry_count: isRetry ? 1 : 0,\n  status: unsupported ? 'unsupported_file' : 'logged',\n  should_retry: temporary && !isRetry && Boolean(ex.id) && ex.mode !== 'manual' && !unsupported,\n} };\n"
+      },
+      "id": "aab35ef5-822f-4cf9-83e5-fa017fd4174f",
+      "name": "Classify Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.supabase_url }}/rest/v1/workflow_errors",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $json.workflow_name, workflow_id: $json.workflow_id, execution_id: $json.execution_id, node_name: $json.node_name, error_message: $json.error_message, error_class: $json.error_class, retry_count: $json.retry_count, status: $json.status }) }}",
+        "options": {}
+      },
+      "id": "d655fea4-db48-452f-a252-98c2585bb782",
+      "name": "Log Error In Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        240
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "r1",
+              "leftValue": "={{ $(\"Classify Error\").item.json.should_retry }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14f52576-034c-4d5a-8a02-b78f2b72b896",
+      "name": "Temporary And First Failure",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        752,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "minutes"
+      },
+      "id": "08d126e1-f40f-4ded-8409-73bdddc3fc96",
+      "name": "Back Off 2 Minutes",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1296,
+        -48
+      ],
+      "webhookId": "a8c10060-2ebc-4313-b03b-65052475e7ab"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Classify Error\").item.json.n8n_base_url }}/api/v1/executions/{{ $(\"Classify Error\").item.json.execution_id }}/retry",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"loadWorkflow\": true}",
+        "options": {}
+      },
+      "id": "0b063a82-caba-4039-8316-97c7cf4dd30a",
+      "name": "Retry Failed Execution",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        -48
+      ],
+      "credentials": {
+        "n8nApi": {
+          "id": "mCvlLtssyJGS4QlH",
+          "name": "n8n account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $(\"Classify Error\").item.json.supabase_url }}/rest/v1/workflow_errors",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $(\"Log Error In Supabase\").item.json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"status\": \"retried\", \"retry_count\": 1}",
+        "options": {}
+      },
+      "id": "27d8ce94-810e-490d-b728-ce4b0c67cf62",
+      "name": "Mark Error Retried",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1744,
+        32
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Classify Error\").item.json.admin_email }}",
+        "subject": "=[UCA] {{ $(\"Classify Error\").item.json.error_class }} failure in {{ $(\"Classify Error\").item.json.workflow_name }}",
+        "message": "=<p><b>Workflow:</b> {{ $(\"Classify Error\").item.json.workflow_name }} ({{ $(\"Classify Error\").item.json.workflow_id }})</p><p><b>Node:</b> {{ $(\"Classify Error\").item.json.node_name }}</p><p><b>Class:</b> {{ $(\"Classify Error\").item.json.error_class }} | <b>Retried:</b> {{ $(\"Classify Error\").item.json.retry_count > 0 ? \"yes (failed again)\" : ($(\"Retry Failed Execution\").isExecuted ? \"retry call failed\" : \"no\") }}</p><p><b>Error:</b> {{ $(\"Classify Error\").item.json.error_message }}</p><p><a href=\"{{ $(\"Classify Error\").item.json.execution_url }}\">Open execution {{ $(\"Classify Error\").item.json.execution_id }}</a></p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "40bfc1a6-256d-4ecc-9feb-d00d2a2776fc",
+      "name": "Alert Admin",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1872,
+        336
+      ],
+      "webhookId": "0396598e-4d8b-45b5-891e-201322ff72b2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uHwUhKNcFVfwVp9r",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $(\"Classify Error\").item.json.supabase_url }}/rest/v1/workflow_errors",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $(\"Log Error In Supabase\").item.json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: $(\"Classify Error\").item.json.status === \"unsupported_file\" ? \"unsupported_file\" : ($(\"Classify Error\").item.json.retry_count > 0 ? \"failed_final\" : \"notified\") }) }}",
+        "options": {}
+      },
+      "id": "a5fadf9a-4e46-4415-a245-254175847ee8",
+      "name": "Mark Error Notified",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2096,
+        336
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Workflow Failed": {
+      "main": [
+        [
+          {
+            "node": "Monitoring Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monitoring Settings": {
+      "main": [
+        [
+          {
+            "node": "Classify Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Error": {
+      "main": [
+        [
+          {
+            "node": "Log Error In Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error In Supabase": {
+      "main": [
+        [
+          {
+            "node": "Temporary And First Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Temporary And First Failure": {
+      "main": [
+        [
+          {
+            "node": "Back Off 2 Minutes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Back Off 2 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Retry Failed Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Failed Execution": {
+      "main": [
+        [
+          {
+            "node": "Mark Error Retried",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Admin": {
+      "main": [
+        [
+          {
+            "node": "Mark Error Notified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "85af5e77-1146-4208-823e-06f10e2ea4c4",
+  "meta": {
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "7f7f4d5e-446d-4d78-bcfc-08c988ead49f",
+      "name": "Classify and log",
+      "nodeIds": [
+        "5ef72ea0-80cb-42f6-9f1f-bf69cf993669",
+        "aab35ef5-822f-4cf9-83e5-fa017fd4174f",
+        "d655fea4-db48-452f-a252-98c2585bb782"
+      ],
+      "description": "Temporary vs permanent classification, row in workflow_errors"
+    },
+    {
+      "id": "ae102f94-8895-4369-ab28-5c4847a50af0",
+      "name": "Retry once",
+      "nodeIds": [
+        "08d126e1-f40f-4ded-8409-73bdddc3fc96",
+        "0b063a82-caba-4039-8316-97c7cf4dd30a"
+      ],
+      "description": "Wait, then POST /api/v1/executions/{id}/retry (needs execution:retry scope)"
+    },
+    {
+      "id": "a07f1d1a-5546-4961-828b-d07a5b63f6b0",
+      "name": "Notify admin",
+      "nodeIds": [
+        "40bfc1a6-256d-4ecc-9feb-d00d2a2776fc",
+        "a5fadf9a-4e46-4415-a245-254175847ee8"
+      ],
+      "description": "Gmail alert, then status notified or failed_final"
+    }
+  ],
+  "id": "N9XjiXG612rAaVDM",
+  "tags": []
+}
