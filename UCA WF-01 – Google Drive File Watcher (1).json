@@ -1,0 +1,1014 @@
+{
+  "name": "UCA WF-01 – Google Drive File Watcher",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1dz-qadlFztH81cwob30gnWIvSiMtsk6K",
+          "mode": "list",
+          "cachedResultName": "depi n8n project",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1dz-qadlFztH81cwob30gnWIvSiMtsk6K"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "dc807abb-f174-495d-9756-342c1f614690",
+      "name": "New Lecture File",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        4000,
+        1792
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ftFOfWg40o5fSoSv",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "w1",
+              "name": "supabase_url",
+              "value": "https://zswaterqyqblfpsttznz.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "w2",
+              "name": "course_id",
+              "value": "CS101",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "86da61db-3df8-4174-9cd2-040962d6d6f6",
+      "name": "Watcher Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4272,
+        2016
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "u1",
+              "leftValue": "={{ [\"application/pdf\",\"application/vnd.openxmlformats-officedocument.presentationml.presentation\",\"application/vnd.openxmlformats-officedocument.wordprocessingml.document\"].includes($json.mimeType) && $json.trashed !== true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1528ee99-69b1-4490-84bf-570d09e67867",
+      "name": "Is Supported Lecture Type",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4752,
+        1888
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $(\"Watcher Settings\").item.json.supabase_url }}/rest/v1/documents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,drive_file_id,checksum,version,status"
+            },
+            {
+              "name": "limit",
+              "value": "5000"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "6493b594-8304-4f4f-92df-9b97e7298f97",
+      "name": "Find Existing Document",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5024,
+        1920
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// One lookup for all documents, then one decision per Drive file, so several files in one poll are all handled.\nconst files = $('Is Supported Lecture Type').all();\nconst cfg = $('Watcher Settings').first().json;\nconst byDrive = new Map($input.all().map((i) => i.json).filter((d) => d && d.id && d.drive_file_id).map((d) => [d.drive_file_id, d]));\nreturn files.map((f, idx) => {\n  const meta = f.json;\n  const existing = byDrive.get(meta.id) || null;\n  const checksum = meta.sha256Checksum || (meta.md5Checksum ? 'md5:' + meta.md5Checksum : 'mtime:' + (meta.modifiedTime || meta.version || ''));\n  const changed = !existing || existing.checksum !== checksum || ['extraction_failed', 'indexing_failed'].includes(existing.status);\n  return { json: {\n    should_process: changed,\n    reason: !existing ? 'new' : (existing.checksum !== checksum ? 'changed' : (changed ? 'retry_failed' : 'unchanged')),\n    record: {\n      drive_file_id: meta.id, course_id: cfg.course_id, file_name: meta.name, mime_type: meta.mimeType, checksum,\n      version: !existing ? 1 : (existing.checksum !== checksum ? Number(existing.version || 1) + 1 : Number(existing.version || 1)),\n      status: 'pending', is_active: true,\n    },\n  }, pairedItem: { item: idx } };\n});\n"
+      },
+      "id": "82551627-58ff-48ce-ae3a-300bc87b1af6",
+      "name": "Detect New Or Changed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5248,
+        1920
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "n1",
+              "leftValue": "={{ $json.should_process }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fa69a045-4fae-4c57-a9e9-cc8e2f091a1f",
+      "name": "Needs Processing",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5472,
+        1920
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Watcher Settings\").first().json.supabase_url }}/rest/v1/documents?on_conflict=drive_file_id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.record) }}",
+        "options": {}
+      },
+      "id": "9b79003b-99fa-490a-89f5-5ef5c59ac8ba",
+      "name": "Upsert Document Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5696,
+        1920
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WqygAdbA95wjf2K5",
+          "cachedResultName": "UCA WF-02 – Document Processing & Text Extraction"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "document_id": "={{ $json.id }}",
+            "course_id": "={{ $json.course_id }}",
+            "drive_file_id": "={{ $json.drive_file_id }}",
+            "file_name": "={{ $json.file_name }}",
+            "mime_type": "={{ $json.mime_type }}",
+            "version": "={{ $json.version }}"
+          }
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "eed75999-4394-4bed-ad1c-79afd9a43013",
+      "name": "Start Processing (WF-02)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        5920,
+        1920
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Watcher Settings\").item.json.supabase_url }}/rest/v1/workflow_errors",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: \"UCA WF-01 Drive Watcher\", workflow_id: $workflow.id, execution_id: $execution.id, node_name: \"Is Supported Lecture Type\", error_message: \"Skipped unsupported or trashed file: \" + $json.name + \" (\" + $json.mimeType + \")\", error_class: \"permanent\", status: \"unsupported_file\" }) }}",
+        "options": {}
+      },
+      "id": "e513aa51-2751-4729-99c7-c099e689ce19",
+      "name": "Log Unsupported File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5136,
+        1984
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1dz-qadlFztH81cwob30gnWIvSiMtsk6K",
+          "mode": "list",
+          "cachedResultName": "depi n8n project",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1dz-qadlFztH81cwob30gnWIvSiMtsk6K"
+        },
+        "event": "fileUpdated",
+        "options": {}
+      },
+      "id": "9565e42f-d700-4853-921c-7c63b3050d2a",
+      "name": "Updated Lecture File",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        4000,
+        1984
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ftFOfWg40o5fSoSv",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "formTitle": "Upload Lecture File",
+        "formDescription": "Upload your lecture file (PDF, PowerPoint or Word). A file with the same name replaces the old version; a new name is added as a new lecture. It is processed automatically within a few minutes.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Lecture File",
+              "fieldType": "file",
+              "fieldName": "lecture_file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf,.pptx,.docx",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Upload",
+          "path": "uca-lecture-upload",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "File received. A file with the same name replaces the old version, a new name is added as a new lecture, and an unchanged file is skipped. Processing takes a few minutes."
+            }
+          }
+        }
+      },
+      "id": "bddb9cdd-9faa-4ea6-8a3a-7f8bf402e767",
+      "name": "Lecture Upload Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        4304,
+        2112
+      ],
+      "webhookId": "479ff53c-527f-4264-b17f-589422e0925a"
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "={{ Object.keys($binary)[0] }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive",
+          "cachedResultUrl": "https://drive.google.com/drive/my-drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1dz-qadlFztH81cwob30gnWIvSiMtsk6K",
+          "mode": "list",
+          "cachedResultName": "depi n8n project",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1dz-qadlFztH81cwob30gnWIvSiMtsk6K"
+        },
+        "options": {}
+      },
+      "id": "72502864-8f81-41de-ba73-b90b75ec6de8",
+      "name": "Save To Lectures Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5200,
+        2272
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ftFOfWg40o5fSoSv",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "455d84ae-3225-4af3-a8ff-0ab8dfdf7777",
+      "name": "Chat Bot Upload",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        4304,
+        2336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ /\\.(pdf|pptx|docx)$/i.test(String($json.file_name || \"\")) && !!($binary && $binary.data) }}",
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ddb09192-861d-46e1-932c-53f1ab91726f",
+      "name": "Is Supported Chat File",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4576,
+        2560
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.file_name }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive",
+          "cachedResultUrl": "https://drive.google.com/drive/my-drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1dz-qadlFztH81cwob30gnWIvSiMtsk6K",
+          "mode": "list",
+          "cachedResultName": "depi n8n project",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1dz-qadlFztH81cwob30gnWIvSiMtsk6K"
+        },
+        "options": {}
+      },
+      "id": "6e254325-3d37-4f80-ae94-695b3b53893a",
+      "name": "Save Chat Upload",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        4800,
+        2464
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ftFOfWg40o5fSoSv",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "status",
+              "value": "uploaded",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "file_name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "drive_file_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e93bf524-c7d9-4b64-9a73-fe9c3f00a840",
+      "name": "Upload Saved",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        5024,
+        2464
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "status",
+              "value": "unsupported",
+              "type": "string"
+            },
+            {
+              "id": "r2",
+              "name": "file_name",
+              "value": "={{ $json.file_name }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9319aa06-1a8b-4a42-84ee-3cab4c89ca2f",
+      "name": "Upload Rejected",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4800,
+        2656
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://zswaterqyqblfpsttznz.supabase.co/rest/v1/documents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "drive_file_id"
+            },
+            {
+              "name": "file_name",
+              "value": "=eq.{{ $binary[Object.keys($binary)[0]].fileName }}"
+            },
+            {
+              "name": "course_id",
+              "value": "eq.CS101"
+            },
+            {
+              "name": "is_active",
+              "value": "eq.true"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1fd8f4ad-4d4a-466d-ab4d-6551ccdd4f8a",
+      "name": "Find Same Name Document",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4528,
+        2112
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "b5b95948-6066-4529-816c-b0fa42ce984f",
+      "name": "Rejoin File",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        4752,
+        2192
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "x1",
+              "leftValue": "={{ !!$json.drive_file_id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b6ad7de4-044c-4fc6-a4d9-c2b4de13efe9",
+      "name": "Same Name Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4976,
+        2192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.drive_file_id }}"
+        },
+        "changeFileContent": true,
+        "inputDataFieldName": "={{ Object.keys($binary)[0] }}",
+        "options": {}
+      },
+      "id": "88701ed2-6753-42d1-941c-4a3c44f475f6",
+      "name": "Replace File In Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5200,
+        2128
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ftFOfWg40o5fSoSv",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "={{ \"name = '\" + String($('Lecture Upload Form').first().binary[Object.keys($('Lecture Upload Form').first().binary)[0]].fileName).replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"\\\\'\") + \"' and trashed = false\" }}",
+        "returnAll": true,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "1dz-qadlFztH81cwob30gnWIvSiMtsk6K",
+            "mode": "list",
+            "cachedResultName": "depi n8n project",
+            "cachedResultUrl": "https://drive.google.com/drive/folders/1dz-qadlFztH81cwob30gnWIvSiMtsk6K"
+          }
+        },
+        "options": {
+          "fields": [
+            "*"
+          ]
+        }
+      },
+      "id": "29cc77a6-eb2f-4cd6-a6d5-669d7427ccef",
+      "name": "Find File Details",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5424,
+        2272
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ftFOfWg40o5fSoSv",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst files = $input.all().map((i) => i.json).filter((f) => f && f.id);\nlet id = null;\nif ($('Replace File In Drive').isExecuted) id = $('Replace File In Drive').first().json.id;\nelse if ($('Save To Lectures Folder').isExecuted) id = $('Save To Lectures Folder').first().json.id;\nconst byTime = (a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || ''));\nconst meta = files.find((f) => f.id === id) || files.sort(byTime)[0] || { id };\nreturn [{ json: meta }];\n"
+      },
+      "id": "bc195992-307f-42f3-9500-f4383147b547",
+      "name": "Pick Saved File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5648,
+        2192
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Lecture File": {
+      "main": [
+        [
+          {
+            "node": "Watcher Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Watcher Settings": {
+      "main": [
+        [
+          {
+            "node": "Is Supported Lecture Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Supported Lecture Type": {
+      "main": [
+        [
+          {
+            "node": "Find Existing Document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Unsupported File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Document": {
+      "main": [
+        [
+          {
+            "node": "Detect New Or Changed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect New Or Changed": {
+      "main": [
+        [
+          {
+            "node": "Needs Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Processing": {
+      "main": [
+        [
+          {
+            "node": "Upsert Document Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Document Record": {
+      "main": [
+        [
+          {
+            "node": "Start Processing (WF-02)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Updated Lecture File": {
+      "main": [
+        [
+          {
+            "node": "Watcher Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lecture Upload Form": {
+      "main": [
+        [
+          {
+            "node": "Find Same Name Document",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Rejoin File",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Chat Bot Upload": {
+      "main": [
+        [
+          {
+            "node": "Is Supported Chat File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Supported Chat File": {
+      "main": [
+        [
+          {
+            "node": "Save Chat Upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Chat Upload": {
+      "main": [
+        [
+          {
+            "node": "Upload Saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Same Name Document": {
+      "main": [
+        [
+          {
+            "node": "Rejoin File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejoin File": {
+      "main": [
+        [
+          {
+            "node": "Same Name Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Same Name Exists": {
+      "main": [
+        [
+          {
+            "node": "Replace File In Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save To Lectures Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save To Lectures Folder": {
+      "main": [
+        [
+          {
+            "node": "Find File Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace File In Drive": {
+      "main": [
+        [
+          {
+            "node": "Find File Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find File Details": {
+      "main": [
+        [
+          {
+            "node": "Pick Saved File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Saved File": {
+      "main": [
+        [
+          {
+            "node": "Watcher Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "e526f263-20ba-4c66-9e78-6d2dfb58e92a",
+  "meta": {
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "c6a194ed-0ebf-42c0-b528-bd798c7a2c03",
+      "name": "Save bot uploads",
+      "nodeIds": [
+        "ddb09192-861d-46e1-932c-53f1ab91726f",
+        "6e254325-3d37-4f80-ae94-695b3b53893a",
+        "e93bf524-c7d9-4b64-9a73-fe9c3f00a840",
+        "9319aa06-1a8b-4a42-84ee-3cab4c89ca2f"
+      ],
+      "description": "Files sent to the Telegram, Slack or Discord bots: PDF/PPTX/DOCX go to the lectures folder, the rest are refused"
+    },
+    {
+      "id": "73ecd5e7-91e8-45e2-a352-64778f415baf",
+      "name": "Detect new or changed file",
+      "nodeIds": [
+        "86da61db-3df8-4174-9cd2-040962d6d6f6",
+        "1528ee99-69b1-4490-84bf-570d09e67867",
+        "e513aa51-2751-4729-99c7-c099e689ce19",
+        "6493b594-8304-4f4f-92df-9b97e7298f97",
+        "82551627-58ff-48ce-ae3a-300bc87b1af6",
+        "fa69a045-4fae-4c57-a9e9-cc8e2f091a1f",
+        "9b79003b-99fa-490a-89f5-5ef5c59ac8ba",
+        "eed75999-4394-4bed-ad1c-79afd9a43013"
+      ],
+      "description": "Skips non-PDF/PPTX/DOCX files, compares the Drive checksum with Supabase, bumps the version and hands off to WF-02"
+    }
+  ],
+  "id": "F0rm7gPozOWJ5FiQ",
+  "tags": []
+}
