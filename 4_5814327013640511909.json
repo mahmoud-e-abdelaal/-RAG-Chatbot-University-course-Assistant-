@@ -1,0 +1,655 @@
+{
+  "name": "UCA WF-02 – Document Processing & Text Extraction",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "2f45c084-8148-4ba9-893c-0a4a2de4684e",
+      "name": "Receive Document",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "supabase_url",
+              "value": "https://zswaterqyqblfpsttznz.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "p2",
+              "name": "chunk_size",
+              "value": 1200,
+              "type": "number"
+            },
+            {
+              "id": "p3",
+              "name": "chunk_overlap",
+              "value": 200,
+              "type": "number"
+            },
+            {
+              "id": "p4",
+              "name": "min_chars_per_page",
+              "value": 40,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "436c7130-2122-4c88-ac6a-a6c72b409e2c",
+      "name": "Processing Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $(\"Processing Settings\").first().json.supabase_url }}/rest/v1/documents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $(\"Receive Document\").first().json.document_id }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"status\":\"processing\"}",
+        "options": {}
+      },
+      "id": "aa2afa7e-7e49-42f8-94fc-9e05622e9f01",
+      "name": "Mark Document Processing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        496,
+        272
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Receive Document\").first().json.drive_file_id }}"
+        },
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "id": "97052abc-8805-4107-bf2c-b08c57e2ecdb",
+      "name": "Download Lecture File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        720,
+        272
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ftFOfWg40o5fSoSv",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "m1",
+              "leftValue": "={{ $(\"Receive Document\").first().json.mime_type }}",
+              "rightValue": "application/pdf",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "89b0ba84-d276-431a-95ea-78ad151e749d",
+      "name": "Is PDF",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {
+          "joinPages": false,
+          "keepSource": "both"
+        }
+      },
+      "id": "dc0a91cc-60f4-4147-9e1c-f3c08a4817fe",
+      "name": "Extract PDF Pages",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        1024,
+        192
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "t1",
+              "leftValue": "={{ (Array.isArray($json.text) ? $json.text.join(\"\") : String($json.text || \"\")).replace(/\\s+/g, \"\").length / Math.max(1, Number($json.numpages) || (Array.isArray($json.text) ? $json.text.length : 1)) }}",
+              "rightValue": "={{ $(\"Processing Settings\").first().json.min_chars_per_page }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f968c901-6d61-40a8-bd80-86a47dc4f000",
+      "name": "Has Text Layer",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1248,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst doc = $('Receive Document').first().json;\nconst cfg = $('Processing Settings').first().json;\nconst src = $input.first().json || {};\nconst body = src.data && typeof src.data === 'object' && !Array.isArray(src.data) ? src.data : src;\n\n// Normalise every extractor shape into [{ page, text }]\nlet pages = [];\nif (Array.isArray(body.text)) {\n  pages = body.text.map((t, i) => ({ page: i + 1, text: String(t || '') }));\n} else if (Array.isArray(body.pages) && body.pages.length) {\n  pages = body.pages.map((p, i) => ({\n    page: Number(p.pageNumber || p.page_number || p.page || p.index + 1 || i + 1) || i + 1,\n    text: String(typeof p === 'string' ? p : (p.markdown || p.text || p.content || '')),\n  }));\n} else if (typeof body.markdown === 'string') {\n  pages = [{ page: 1, text: body.markdown }];\n} else if (typeof body.text === 'string') {\n  pages = [{ page: 1, text: body.text }];\n}\n\nconst clean = (s) => s.replace(/\\u0000/g, '').replace(/[ \\t]+/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim();\nconst size = Number(cfg.chunk_size) || 1200;\nconst overlap = Math.min(Number(cfg.chunk_overlap) || 200, Math.floor(size / 2));\nconst lecture = String(doc.file_name || 'Lecture').replace(/\\.[a-z0-9]+$/i, '');\n\nconst chunks = [];\nfor (const p of pages) {\n  const text = clean(p.text);\n  if (text.length < 20) continue;\n  let start = 0;\n  while (start < text.length) {\n    let end = Math.min(start + size, text.length);\n    if (end < text.length) {\n      const cut = text.lastIndexOf(' ', end);\n      if (cut > start + size * 0.6) end = cut;\n    }\n    const piece = text.slice(start, end).trim();\n    if (piece) chunks.push({ page_number: p.page, text: piece });\n    if (end >= text.length) break;\n    start = Math.max(end - overlap, start + 1);\n  }\n}\n\nif (!chunks.length) {\n  return [{ json: { has_chunks: false, document_id: doc.document_id, page_count: pages.length } }];\n}\nreturn chunks.map((c, i) => ({ json: {\n  has_chunks: true,\n  course_id: doc.course_id,\n  document_id: doc.document_id,\n  lecture_name: lecture,\n  page_number: c.page_number,\n  chunk_index: i,\n  file_version: Number(doc.version) || 1,\n  text: c.text,\n  is_last_batch: true,\n  expected_chunk_count: chunks.length,\n} }));\n"
+      },
+      "id": "65c585fd-81d7-4198-871a-4df5e7f6a812",
+      "name": "Build Page Chunks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "inputType": "file",
+        "includePages": true,
+        "documentId": "={{ $(\"Receive Document\").first().json.document_id }}"
+      },
+      "id": "0a23dfe4-37b6-4fdf-86d5-f7aceb7a2fd2",
+      "name": "OCR Scanned PDF",
+      "type": "n8n-nodes-pdfvector.pdfVector",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        272
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "pdfVectorApi": {
+          "id": "JAwQw3hf0557GI0o",
+          "name": "PDF Vector account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "inputType": "file",
+        "includePages": "={{ true }}",
+        "documentId": "={{ $(\"Receive Document\").first().json.document_id }}"
+      },
+      "id": "e3f02e0b-cfea-4e03-82b1-4038c79e1ab1",
+      "name": "Parse Slides Or Word File",
+      "type": "n8n-nodes-pdfvector.pdfVector",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        464
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "pdfVectorApi": {
+          "id": "JAwQw3hf0557GI0o",
+          "name": "PDF Vector account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $(\"Processing Settings\").first().json.supabase_url }}/rest/v1/documents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $(\"Receive Document\").first().json.document_id }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"status\":\"extraction_failed\"}",
+        "options": {}
+      },
+      "id": "e45860e4-a3a8-4484-9f4e-e0ee207e5ac7",
+      "name": "Mark Extraction Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1776,
+        272
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Processing Settings\").first().json.supabase_url }}/rest/v1/workflow_errors",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: \"UCA WF-02 Document Processing\", workflow_id: $workflow.id, execution_id: $execution.id, node_name: \"Download / Extract / Index\", error_message: \"No usable text or processing failed for \" + $(\"Receive Document\").first().json.file_name + \" (\" + $(\"Receive Document\").first().json.document_id + \")\", error_class: \"permanent\", status: \"logged\" }) }}",
+        "options": {}
+      },
+      "id": "8d78177f-f834-4a73-abf0-935f9eb11d50",
+      "name": "Log Extraction Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        272
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "h1",
+              "leftValue": "={{ $json.has_chunks }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e08136f3-d2a0-49f7-b646-771439b60e83",
+      "name": "Has Chunks",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "O677meWnklXC3Bku",
+          "cachedResultName": "UCA WF-03 – Embeddings & Supabase Vector Storage"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "05449426-6846-4af2-a9f0-2b8fad76429d",
+      "name": "Index Chunks (WF-03)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2528,
+        -128
+      ],
+      "onError": "continueErrorOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Document": {
+      "main": [
+        [
+          {
+            "node": "Processing Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processing Settings": {
+      "main": [
+        [
+          {
+            "node": "Mark Document Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Document Processing": {
+      "main": [
+        [
+          {
+            "node": "Download Lecture File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Lecture File": {
+      "main": [
+        [
+          {
+            "node": "Is PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Extraction Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Pages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse Slides Or Word File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Pages": {
+      "main": [
+        [
+          {
+            "node": "Has Text Layer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Text Layer": {
+      "main": [
+        [
+          {
+            "node": "Build Page Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "OCR Scanned PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Page Chunks": {
+      "main": [
+        [
+          {
+            "node": "Has Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR Scanned PDF": {
+      "main": [
+        [
+          {
+            "node": "Build Page Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Slides Or Word File": {
+      "main": [
+        [
+          {
+            "node": "Build Page Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Extraction Failed": {
+      "main": [
+        [
+          {
+            "node": "Log Extraction Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Chunks": {
+      "main": [
+        [
+          {
+            "node": "Index Chunks (WF-03)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Extraction Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Index Chunks (WF-03)": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Mark Extraction Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedMode": "fixed",
+    "availableInMCP": true
+  },
+  "versionId": "8ec8ad15-08db-4899-8f8c-d79dc72ea2de",
+  "meta": {
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "b0acd34f-0556-4c4d-8cab-cff9c701c378",
+      "name": "Prepare lecture file",
+      "nodeIds": [
+        "436c7130-2122-4c88-ac6a-a6c72b409e2c",
+        "aa2afa7e-7e49-42f8-94fc-9e05622e9f01",
+        "97052abc-8805-4107-bf2c-b08c57e2ecdb"
+      ],
+      "description": "Loads settings, marks the document processing and downloads it from Drive"
+    },
+    {
+      "id": "b085ca10-8a45-47d6-a673-c8f18f933094",
+      "name": "Extract and chunk text",
+      "nodeIds": [
+        "89b0ba84-d276-431a-95ea-78ad151e749d",
+        "dc0a91cc-60f4-4147-9e1c-f3c08a4817fe",
+        "f968c901-6d61-40a8-bd80-86a47dc4f000",
+        "0a23dfe4-37b6-4fdf-86d5-f7aceb7a2fd2",
+        "e3f02e0b-cfea-4e03-82b1-4038c79e1ab1",
+        "65c585fd-81d7-4198-871a-4df5e7f6a812"
+      ],
+      "description": "PDF text layer first; scanned PDFs and PPTX/DOCX go through PDF Vector; output is page-tagged chunks (errors yield has_chunks=false)"
+    },
+    {
+      "id": "d30bbb0d-8d64-4c71-94b3-a476f2e2a559",
+      "name": "Handle processing failure",
+      "nodeIds": [
+        "e45860e4-a3a8-4484-9f4e-e0ee207e5ac7",
+        "8d78177f-f834-4a73-abf0-935f9eb11d50"
+      ],
+      "description": "Sets the document to extraction_failed and writes a workflow_errors row"
+    }
+  ],
+  "id": "WqygAdbA95wjf2K5",
+  "tags": []
+}

@@ -1,0 +1,448 @@
+{
+  "name": "UCA WF-06 – Weekly Student Difficulty Analytics",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "46eae70f-ad84-414b-928c-e2fe86f1d711",
+      "name": "Every Sunday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "supabase_url",
+              "value": "https://zswaterqyqblfpsttznz.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "course_id",
+              "value": "CS101",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "instructor_email",
+              "value": "<__PLACEHOLDER_VALUE__Instructor email for the weekly report__>",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "period_end",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "period_start",
+              "value": "={{ $now.minus({ days: 7 }).toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5cfed1c2-14f5-411b-9e90-571fa05ba0f3",
+      "name": "Analytics Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.supabase_url }}/rest/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "conversation_id,role,content,answer_status,created_at"
+            },
+            {
+              "name": "course_id",
+              "value": "=eq.{{ $json.course_id }}"
+            },
+            {
+              "name": "created_at",
+              "value": "=gte.{{ $json.period_start }}"
+            },
+            {
+              "name": "order",
+              "value": "created_at.asc"
+            },
+            {
+              "name": "limit",
+              "value": "5000"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6e26e340-7e63-4b8a-9851-66b35cb551af",
+      "name": "Fetch Week Messages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        496,
+        224
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst s = $('Analytics Settings').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.role && r.conversation_id);\nconst lastQuestion = {};\nconst pairs = [];\nfor (const r of rows) {\n  if (r.role === 'user') lastQuestion[r.conversation_id] = r.content;\n  else if (r.role === 'assistant') pairs.push({ question: lastQuestion[r.conversation_id] || '', status: r.answer_status || 'needs_review' });\n}\nconst userQs = rows.filter((r) => r.role === 'user');\nconst count = (st) => pairs.filter((p) => p.status === st).length;\nconst unanswered = pairs.filter((p) => p.status === 'not_in_material').map((p) => p.question).filter(Boolean);\nconst stats = {\n  total_questions: userQs.length,\n  active_conversations: new Set(userQs.map((r) => r.conversation_id)).size,\n  answered: count('answered'), not_in_material: count('not_in_material'),\n  assignment_refusal: count('assignment_refusal'), needs_review: count('needs_review'),\n};\nstats.answer_rate = pairs.length ? Math.round((stats.answered / pairs.length) * 1000) / 10 : null;\nconst sample = userQs.slice(-150).map((r) => '- ' + String(r.content).replace(/\\s+/g, ' ').slice(0, 220)).join('\\n');\nreturn [{ json: { course_id: s.course_id, period_start: s.period_start, period_end: s.period_end, stats,\n  unanswered_examples: unanswered.slice(0, 15), question_sample: sample || '(no student questions this week)' } }];\n"
+      },
+      "id": "9e6e0202-6ab0-4760-9bd2-f6e81a8edc1e",
+      "name": "Aggregate Question Stats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Course: {{ $json.course_id }}\nWeek: {{ $json.period_start }} to {{ $json.period_end }}\nStats: {{ JSON.stringify($json.stats) }}\n\nQuestions the assistant could NOT answer from course material:\n{{ $json.unanswered_examples.join(\"\\n\") || \"(none)\" }}\n\nStudent questions this week (Arabic and English, anonymised):\n{{ $json.question_sample }}",
+        "hasOutputParser": true,
+        "needsFallback": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You analyse anonymised student questions for a university instructor. Group questions into at most 5 topics students struggle with, ranked by frequency. Give short example questions (translate Arabic examples to English in brackets) and one practical teaching action per topic. Base counts only on the questions provided; if there are none, return an empty list and say so in the summary. Never include personal data."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "ea93aca3-2250-4357-8456-93a008acb635",
+      "name": "Identify Difficult Topics",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        752,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.8-flash",
+        "options": {
+          "maxOutputTokens": 2048,
+          "temperature": 0.2
+        }
+      },
+      "id": "288fd6d9-f9d7-445c-8444-fc306e2e9630",
+      "name": "Gemini Analytics Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        768,
+        224
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pAiYz2NWmixU9lDN",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"summary\":{\"type\":\"string\"},\"difficult_topics\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"},\"approx_question_count\":{\"type\":\"integer\"},\"example_questions\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"suggested_action\":{\"type\":\"string\"}},\"required\":[\"topic\",\"approx_question_count\",\"example_questions\",\"suggested_action\"]}}},\"required\":[\"summary\",\"difficult_topics\"]}"
+      },
+      "id": "7732d7d6-d63c-490f-99ca-230c0309dbaf",
+      "name": "Topic Report Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst a = $('Aggregate Question Stats').first().json;\nconst ai = $input.first().json.output || { summary: 'Topic analysis failed this week; statistics below are still accurate.', difficult_topics: [] };\nconst esc = (t) => String(t ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst st = a.stats;\nconst topics = (ai.difficult_topics || []).map((t) => '<li><b>' + esc(t.topic) + '</b> (~' + esc(t.approx_question_count) + ' questions)<br><i>' + (t.example_questions || []).slice(0, 3).map(esc).join(' | ') + '</i><br>Action: ' + esc(t.suggested_action) + '</li>').join('');\nconst html = '<h2>Weekly Course Assistant Report: ' + esc(a.course_id) + '</h2>'\n  + '<p>' + esc(a.period_start.slice(0, 10)) + ' to ' + esc(a.period_end.slice(0, 10)) + '</p>'\n  + '<p>' + esc(ai.summary) + '</p>'\n  + '<table border=\"1\" cellpadding=\"4\" style=\"border-collapse:collapse\"><tr><td>Questions</td><td>' + st.total_questions + '</td></tr><tr><td>Conversations</td><td>' + st.active_conversations + '</td></tr><tr><td>Answered</td><td>' + st.answered + '</td></tr><tr><td>Not in material</td><td>' + st.not_in_material + '</td></tr><tr><td>Assignment refusals</td><td>' + st.assignment_refusal + '</td></tr><tr><td>Needs review</td><td>' + st.needs_review + '</td></tr><tr><td>Answer rate</td><td>' + (st.answer_rate === null ? 'n/a' : st.answer_rate + '%') + '</td></tr></table>'\n  + '<h3>Difficult topics</h3>' + (topics ? '<ol>' + topics + '</ol>' : '<p>None identified.</p>')\n  + (a.unanswered_examples.length ? '<h3>Unanswered questions (add material?)</h3><ul>' + a.unanswered_examples.map((q) => '<li>' + esc(q) + '</li>').join('') + '</ul>' : '');\nreturn [{ json: { course_id: a.course_id, period_start: a.period_start, period_end: a.period_end,\n  report_json: { stats: st, summary: ai.summary, difficult_topics: ai.difficult_topics || [], unanswered_examples: a.unanswered_examples },\n  email_subject: 'UCA weekly report: ' + a.course_id + ' (' + a.period_end.slice(0, 10) + ')', email_html: html } }];\n"
+      },
+      "id": "97c98728-f8ba-4a7d-b305-27bc3c052d9c",
+      "name": "Build Weekly Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Analytics Settings\").first().json.supabase_url }}/rest/v1/analytics_reports",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ course_id: $json.course_id, period_start: $json.period_start, period_end: $json.period_end, report_json: $json.report_json }) }}",
+        "options": {}
+      },
+      "id": "1ee5488c-eab8-4d77-8813-3dab7a944e1d",
+      "name": "Save Analytics Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1376,
+        224
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Analytics Settings\").first().json.instructor_email }}",
+        "subject": "={{ $(\"Build Weekly Report\").first().json.email_subject }}",
+        "message": "={{ $(\"Build Weekly Report\").first().json.email_html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e140eb7c-ec4f-4d84-b382-41df8f8cb0f2",
+      "name": "Email Instructor Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1600,
+        224
+      ],
+      "executeOnce": true,
+      "webhookId": "2b21e314-0286-48da-8191-0e397336c9b1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uHwUhKNcFVfwVp9r",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        320
+      ],
+      "id": "f8ae565c-91cb-4526-9e6d-39e5fc3caf26",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "nIN7jHpvpEm7RAGE",
+          "name": "Groq account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Sunday 08:00": {
+      "main": [
+        [
+          {
+            "node": "Analytics Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analytics Settings": {
+      "main": [
+        [
+          {
+            "node": "Fetch Week Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Week Messages": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Question Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Question Stats": {
+      "main": [
+        [
+          {
+            "node": "Identify Difficult Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Identify Difficult Topics": {
+      "main": [
+        [
+          {
+            "node": "Build Weekly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Analytics Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Identify Difficult Topics",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Topic Report Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Identify Difficult Topics",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Weekly Report": {
+      "main": [
+        [
+          {
+            "node": "Save Analytics Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Analytics Report": {
+      "main": [
+        [
+          {
+            "node": "Email Instructor Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Identify Difficult Topics",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "0a00351f-d42f-47c3-9645-2d56958b3d74",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "e31f2af5-4480-41a3-921c-9b7a1b046560",
+      "name": "Collect weekly questions",
+      "nodeIds": [
+        "5cfed1c2-14f5-411b-9e90-571fa05ba0f3",
+        "6e26e340-7e63-4b8a-9851-66b35cb551af",
+        "9e6e0202-6ab0-4760-9bd2-f6e81a8edc1e"
+      ],
+      "description": "Last 7 days of messages for the course from Supabase → anonymised counts and question sample"
+    },
+    {
+      "id": "d9f96432-c489-4d2d-9e81-efd3c0d09833",
+      "name": "Report and notify",
+      "nodeIds": [
+        "97c98728-f8ba-4a7d-b305-27bc3c052d9c",
+        "1ee5488c-eab8-4d77-8813-3dab7a944e1d",
+        "e140eb7c-ec4f-4d84-b382-41df8f8cb0f2"
+      ],
+      "description": "HTML report stored in analytics_reports and emailed to the instructor"
+    }
+  ],
+  "id": "P3q6SdW7CE50JxYi",
+  "tags": []
+}

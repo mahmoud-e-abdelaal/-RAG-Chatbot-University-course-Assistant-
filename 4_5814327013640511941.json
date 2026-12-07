@@ -1,0 +1,217 @@
+{
+  "name": "UCA WF-18 – Send Notification (Gmail / Outlook)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "17c67d83-cb4e-4904-9d4f-05509b1a4439",
+      "name": "Notification Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\n// Default provider for every UCA notification. Change to 'outlook' or 'both' here.\nconst DEFAULT_PROVIDER = 'gmail';\nconst j = $json;\nconst EMAIL = /^[^@ <>,;]+@[^@ <>,;]+[.][^@ <>,;]+$/;\nconst list = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,;]/)).map((s) => String(s).trim().toLowerCase()).filter((s) => EMAIL.test(s));\nconst to = list(j.to);\nconst bcc = list(j.bcc).filter((e) => !to.includes(e));\nlet provider = String(j.provider || DEFAULT_PROVIDER).toLowerCase();\nif (!['gmail', 'outlook', 'both'].includes(provider)) provider = DEFAULT_PROVIDER;\nconst ok = to.length > 0 && String(j.subject || '').trim() !== '' && String(j.html || '').trim() !== '';\nreturn { json: { ok, provider, to: to.join(','), bcc: bcc.slice(0, 450).join(','), subject: String(j.subject || '').slice(0, 250), html: String(j.html || ''), bcc_count: bcc.length } };\n"
+      },
+      "id": "da1ee3b0-5d6b-459f-b908-cea3577d7bab",
+      "name": "Prepare Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "p1",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.ok && ($json.provider === \"gmail\" || $json.provider === \"both\") }}",
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "gmail"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "p2",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.ok && ($json.provider === \"outlook\" || $json.provider === \"both\") }}",
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "outlook"
+            }
+          ]
+        },
+        "options": {
+          "allMatchingOutputs": true
+        }
+      },
+      "id": "ac53c72f-c79f-4fbf-96f0-e8136caee7f5",
+      "name": "Choose Mail Provider",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        448,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "bccList": "={{ $json.bcc }}"
+        }
+      },
+      "id": "04d35b42-1537-4399-ae3e-8725e7c232bb",
+      "name": "Send Via Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        672,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "webhookId": "73c96e48-2718-4ab8-a09f-cbf335f73aeb",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uHwUhKNcFVfwVp9r",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "bodyContent": "={{ $json.html }}",
+        "additionalFields": {
+          "bccRecipients": "={{ $json.bcc }}",
+          "bodyContentType": "html"
+        }
+      },
+      "id": "0d593104-cf39-41cf-bfa3-ee60aad71741",
+      "name": "Send Via Outlook",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        672,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "webhookId": "fa10f66e-7734-4f6c-a830-b95601da8a74",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "B33h3SEmd2GjXPzj",
+          "name": "Microsoft Outlook account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Notification Request": {
+      "main": [
+        [
+          {
+            "node": "Prepare Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Notification": {
+      "main": [
+        [
+          {
+            "node": "Choose Mail Provider",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose Mail Provider": {
+      "main": [
+        [
+          {
+            "node": "Send Via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Via Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedMode": "fixed",
+    "availableInMCP": true
+  },
+  "versionId": "2d6824e5-a13b-4243-99db-87e513cabe80",
+  "meta": {
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [],
+  "id": "NSCGF1mGMllScbiP",
+  "tags": []
+}
