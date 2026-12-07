@@ -1,0 +1,300 @@
+{
+  "name": "UCA WF-05 – Student Memory & Question Logging",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "bccf9437-2b9b-4c2e-ab68-c2ead68dd13b",
+      "name": "Receive Chat Exchange",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "l1",
+              "name": "supabase_url",
+              "value": "https://zswaterqyqblfpsttznz.supabase.co",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "d5fe4f3f-407d-4c99-a246-bda306b140b6",
+      "name": "Logging Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst x = $json;\nconst required = ['conversation_id', 'student_pseudo_id', 'course_id', 'question'];\nconst missing = required.filter((k) => !x[k] || String(x[k]).trim() === '');\nif (missing.length) throw new Error('WF-05 missing fields: ' + missing.join(', '));\nconst allowed = ['answered', 'not_in_material', 'assignment_refusal', 'needs_review'];\nconst status = allowed.includes(x.answer_status) ? x.answer_status : 'needs_review';\nconst citations = Array.isArray(x.citations) ? x.citations : [];\nconst sources = Array.isArray(x.source_documents) ? x.source_documents.map(String) : [...new Set(citations.map((c) => String(c.document_id)).filter(Boolean))];\nconst base = { conversation_id: String(x.conversation_id), student_pseudo_id: String(x.student_pseudo_id), course_id: String(x.course_id) };\nreturn { json: {\n  supabase_url: x.supabase_url,\n  student: { student_pseudo_id: base.student_pseudo_id },\n  conversation: { ...base, updated_at: new Date().toISOString() },\n  messages: [\n    { ...base, role: 'user', content: String(x.question), answer_status: null, citations: [], source_documents: [], review_status: 'none' },\n    { ...base, role: 'assistant', content: String(x.answer || ''), answer_status: status, citations, source_documents: sources,\n      review_status: (status === 'needs_review' || status === 'not_in_material') ? 'pending' : 'none' },\n  ],\n} };\n"
+      },
+      "id": "2fe6ba1f-2871-4d53-aa8c-de433d0ec1a7",
+      "name": "Build Log Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Build Log Rows\").item.json.supabase_url }}/rest/v1/students?on_conflict=student_pseudo_id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=ignore-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($(\"Build Log Rows\").item.json.student) }}",
+        "options": {}
+      },
+      "id": "769f76e4-82a5-4fea-9ae1-11b893c58fdb",
+      "name": "Upsert Student",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        128
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Build Log Rows\").item.json.supabase_url }}/rest/v1/conversations?on_conflict=conversation_id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($(\"Build Log Rows\").item.json.conversation) }}",
+        "options": {}
+      },
+      "id": "daad6e8a-7587-4275-bc5b-3dcc2fd1ce29",
+      "name": "Upsert Conversation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        944,
+        128
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Build Log Rows\").item.json.supabase_url }}/rest/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($(\"Build Log Rows\").item.json.messages) }}",
+        "options": {}
+      },
+      "id": "1b253681-2454-4469-8a8f-87f9477b28d3",
+      "name": "Insert Question And Answer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1168,
+        128
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "logged",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "r2",
+              "name": "conversation_id",
+              "value": "={{ $(\"Build Log Rows\").item.json.conversation.conversation_id }}",
+              "type": "string"
+            },
+            {
+              "id": "r3",
+              "name": "answer_status",
+              "value": "={{ $(\"Build Log Rows\").item.json.messages[1].answer_status }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a681006f-852d-4ecc-aaed-8490c472249f",
+      "name": "Logging Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Chat Exchange": {
+      "main": [
+        [
+          {
+            "node": "Logging Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Logging Settings": {
+      "main": [
+        [
+          {
+            "node": "Build Log Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Log Rows": {
+      "main": [
+        [
+          {
+            "node": "Upsert Student",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Student": {
+      "main": [
+        [
+          {
+            "node": "Upsert Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Conversation": {
+      "main": [
+        [
+          {
+            "node": "Insert Question And Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Question And Answer": {
+      "main": [
+        [
+          {
+            "node": "Logging Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedMode": "fixed",
+    "availableInMCP": true
+  },
+  "versionId": "987345d1-8efd-42f2-a843-85b68c2257e1",
+  "meta": {
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "d7e77e1d-f414-4499-8751-da46bb103d98",
+      "name": "Write to Supabase",
+      "nodeIds": [
+        "769f76e4-82a5-4fea-9ae1-11b893c58fdb",
+        "daad6e8a-7587-4275-bc5b-3dcc2fd1ce29",
+        "1b253681-2454-4469-8a8f-87f9477b28d3"
+      ],
+      "description": "Student, conversation, then the question and answer messages (pseudonymous IDs only)"
+    }
+  ],
+  "id": "F3y6LS8ABCFxpnYp",
+  "tags": []
+}

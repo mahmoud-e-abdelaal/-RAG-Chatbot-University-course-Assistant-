@@ -1,0 +1,388 @@
+{
+  "name": "UCA WF-09 – RAG Evaluation & Quality Testing",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "78625d43-2533-4210-91aa-36a45323b299",
+      "name": "Run Evaluation",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        336,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "supabase_url",
+              "value": "https://zswaterqyqblfpsttznz.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "e2",
+              "name": "course_id",
+              "value": "CS101",
+              "type": "string"
+            },
+            {
+              "id": "e3",
+              "name": "run_id",
+              "value": "=eval-{{ $now.toFormat(\"yyyyLLdd-HHmmss\") }}",
+              "type": "string"
+            },
+            {
+              "id": "e4",
+              "name": "target_accuracy",
+              "value": 0.85,
+              "type": "number"
+            },
+            {
+              "id": "e5",
+              "name": "min_answer_overlap",
+              "value": 0.3,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d05dec74-8461-4024-b2d9-4ada7d4d126c",
+      "name": "Evaluation Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.supabase_url }}/rest/v1/evaluation_questions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "test_question_id,course_id,category,question,expected_answer,expected_status,expected_citations"
+            },
+            {
+              "name": "course_id",
+              "value": "=eq.{{ $json.course_id }}"
+            },
+            {
+              "name": "is_active",
+              "value": "eq.true"
+            },
+            {
+              "name": "order",
+              "value": "test_question_id.asc"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d86e4514-b8ea-4a8a-9ac6-3f6786a2d7ea",
+      "name": "Fetch Test Questions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        832,
+        672
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "chatInput",
+              "value": "={{ $json.question }}",
+              "type": "string"
+            },
+            {
+              "id": "p2",
+              "name": "sessionId",
+              "value": "={{ $(\"Evaluation Settings\").first().json.run_id }}-{{ $json.test_question_id }}",
+              "type": "string"
+            },
+            {
+              "id": "p3",
+              "name": "course_id",
+              "value": "={{ $json.course_id }}",
+              "type": "string"
+            },
+            {
+              "id": "p4",
+              "name": "is_evaluation",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "be8b2ec8-6b10-4b07-8ba1-d9be93f8ec40",
+      "name": "Prepare Chatbot Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1056,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "NofH90bsdYbJwQ7D",
+          "cachedResultName": "UCA WF-04 – RAG Chatbot"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b422e76d-dff3-4e8a-8ec7-8968dcedb5ee",
+      "name": "Ask RAG Chatbot (WF-04)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1280,
+        672
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst s = $('Evaluation Settings').first().json;\nconst tests = $('Fetch Test Questions').all().map((i) => i.json).filter((t) => t && t.test_question_id);\nconst answers = $input.all().map((i) => i.json);\nconst words = (t) => new Set(String(t || '').toLowerCase().replace(/\\[\\d+\\]/g, ' ').split(/[^\\p{L}\\p{N}]+/u).filter((w) => w.length > 3));\nconst rows = tests.map((t, i) => {\n  const a = answers[i] || {};\n  const actualStatus = a.answer_status || (a.error ? 'error' : 'needs_review');\n  const actualCites = Array.isArray(a.citations) ? a.citations : [];\n  const expectedCites = Array.isArray(t.expected_citations) ? t.expected_citations : [];\n  const status_match = actualStatus === t.expected_status;\n  const has_citation = actualCites.length > 0;\n  const citation_hit = expectedCites.length === 0 ? null\n    : expectedCites.some((e) => actualCites.some((c) => String(c.document_id) === String(e.document_id) && (e.page_number == null || Number(c.page_number) === Number(e.page_number))));\n  let answer_overlap = null;\n  if (t.expected_answer && t.expected_status === 'answered') {\n    const exp = words(t.expected_answer); const act = words(a.output);\n    answer_overlap = exp.size ? Math.round(([...exp].filter((w) => act.has(w)).length / exp.size) * 100) / 100 : null;\n  }\n  let evaluation_status;\n  if (actualStatus === 'error') evaluation_status = 'fail';\n  else if (t.expected_status !== 'answered') evaluation_status = status_match ? 'pass' : 'fail';\n  else if (!status_match || !has_citation || citation_hit === false) evaluation_status = 'fail';\n  else if (answer_overlap === null) evaluation_status = 'needs_review';\n  else evaluation_status = answer_overlap >= s.min_answer_overlap ? 'pass' : 'needs_review';\n  return {\n    run_id: s.run_id, test_question_id: t.test_question_id, question: t.question,\n    expected_answer: t.expected_answer || null, actual_answer: a.output || (a.error ? '[error] ' + JSON.stringify(a.error).slice(0, 500) : null),\n    expected_citations: expectedCites, actual_citations: actualCites,\n    metrics: { category: t.category, expected_status: t.expected_status, actual_status: actualStatus, status_match, has_citation, citation_hit, answer_overlap_lexical: answer_overlap },\n    evaluation_status,\n  };\n});\nconst n = rows.length;\nconst pass = rows.filter((r) => r.evaluation_status === 'pass').length;\nconst review = rows.filter((r) => r.evaluation_status === 'needs_review').length;\nconst byCategory = {};\nfor (const r of rows) {\n  const c = r.metrics.category; byCategory[c] = byCategory[c] || { total: 0, pass: 0 };\n  byCategory[c].total++; if (r.evaluation_status === 'pass') byCategory[c].pass++;\n}\nconst accuracy = n ? Math.round((pass / n) * 1000) / 1000 : null;\nreturn [{ json: { rows, summary: {\n  run_id: s.run_id, course_id: s.course_id, total_questions: n, passed: pass, needs_review: review, failed: n - pass - review,\n  strict_accuracy: accuracy, target_accuracy: s.target_accuracy,\n  target_met: n > 0 && review === 0 ? accuracy >= s.target_accuracy : null,\n  note: n === 0 ? 'No active evaluation questions found for this course.' : (review > 0 ? 'Some answers need manual review; target is only judged once they are reviewed.' : 'All answers scored automatically.'),\n  by_category: byCategory,\n} } }];\n"
+      },
+      "id": "c785fae0-7252-4703-a9d3-e3db0b0c6168",
+      "name": "Score Answers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Evaluation Settings\").first().json.supabase_url }}/rest/v1/evaluation_results",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rows) }}",
+        "options": {}
+      },
+      "id": "6d462ed9-7d27-415b-8e11-62e2f986d7c3",
+      "name": "Save Evaluation Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1728,
+        672
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cqd2334NRzn48K4B",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify($(\"Score Answers\").first().json.summary) }}",
+        "options": {}
+      },
+      "id": "b3149212-020c-4707-ab74-3c3925b72dd2",
+      "name": "Evaluation Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1952,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "4d5266b0-848a-4ebc-b1e0-9b28562820da",
+      "name": "Run From Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        336,
+        800
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Run Evaluation": {
+      "main": [
+        [
+          {
+            "node": "Evaluation Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluation Settings": {
+      "main": [
+        [
+          {
+            "node": "Fetch Test Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Test Questions": {
+      "main": [
+        [
+          {
+            "node": "Prepare Chatbot Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Chatbot Request": {
+      "main": [
+        [
+          {
+            "node": "Ask RAG Chatbot (WF-04)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask RAG Chatbot (WF-04)": {
+      "main": [
+        [
+          {
+            "node": "Score Answers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Answers": {
+      "main": [
+        [
+          {
+            "node": "Save Evaluation Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Evaluation Results": {
+      "main": [
+        [
+          {
+            "node": "Evaluation Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run From Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Evaluation Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "b92f66fd-dbe7-4186-985d-38960b74c412",
+  "meta": {
+    "instanceId": "98cee898f3b981f646b438409e1bb31d6b44c0f044645eaaa2cf4c2c9196f097"
+  },
+  "nodeGroups": [
+    {
+      "id": "d2b0f6c6-c5a5-4a97-a609-c0ebb645e651",
+      "name": "Load test set",
+      "nodeIds": [
+        "d05dec74-8461-4024-b2d9-4ada7d4d126c",
+        "d86e4514-b8ea-4a8a-9ac6-3f6786a2d7ea",
+        "be8b2ec8-6b10-4b07-8ba1-d9be93f8ec40"
+      ],
+      "description": "Active evaluation_questions for the course → chatbot requests flagged is_evaluation"
+    },
+    {
+      "id": "09fcee28-ac21-43ac-a251-0df2b3074f3b",
+      "name": "Score and store",
+      "nodeIds": [
+        "c785fae0-7252-4703-a9d3-e3db0b0c6168",
+        "6d462ed9-7d27-415b-8e11-62e2f986d7c3",
+        "b3149212-020c-4707-ab74-3c3925b72dd2"
+      ],
+      "description": "Status, citation and lexical answer checks per question → evaluation_results + run summary"
+    }
+  ],
+  "id": "BQURxPOAg6g2e0fb",
+  "tags": []
+}
