@@ -1,0 +1,50 @@
+{
+  "name": "UCA – Register Discord Commands",
+  "nodes": [
+    {
+      "id": "a1",
+      "name": "Run Once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a2",
+      "name": "Register Commands",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://discord.com/api/v10/applications/1579611932560851027/guilds/993216981404749984/commands",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "[\n  {\n    \"name\": \"ask\",\n    \"description\": \"Ask a course question\",\n    \"options\": [\n      {\n        \"type\": 3,\n        \"name\": \"question\",\n        \"description\": \"Your question\",\n        \"required\": true\n      }\n    ]\n  },\n  {\n    \"name\": \"quiz\",\n    \"description\": \"Practice quiz\",\n    \"options\": [\n      {\n        \"type\": 3,\n        \"name\": \"lecture\",\n        \"description\": \"Lecture name\",\n        \"required\": true\n      },\n      {\n        \"type\": 4,\n        \"name\": \"count\",\n        \"description\": \"Number of questions (1-10)\",\n        \"required\": false\n      }\n    ]\n  },\n  {\n    \"name\": \"answer\",\n    \"description\": \"Submit quiz answers\",\n    \"options\": [\n      {\n        \"type\": 3,\n        \"name\": \"answers\",\n        \"description\": \"Example: A C B\",\n        \"required\": true\n      }\n    ]\n  },\n  {\n    \"name\": \"link\",\n    \"description\": \"Link your student account\",\n    \"options\": [\n      {\n        \"type\": 3,\n        \"name\": \"code\",\n        \"description\": \"Link code\",\n        \"required\": true\n      }\n    ]\n  },\n  {\n    \"name\": \"upload\",\n    \"description\": \"Upload a lecture file (course staff)\",\n    \"options\": [\n      {\n        \"type\": 11,\n        \"name\": \"file\",\n        \"description\": \"PDF, PPTX or DOCX\",\n        \"required\": true\n      }\n    ]\n  },\n  {\n    \"name\": \"help\",\n    \"description\": \"Show help\"\n  },\n  {\n    \"name\": \"youtube\",\n    \"description\": \"Search YouTube for a topic\",\n    \"options\": [\n      {\n        \"type\": 3,\n        \"name\": \"topic\",\n        \"description\": \"Search YouTube for a topic\",\n        \"required\": true\n      }\n    ]\n  },\n  {\n    \"name\": \"playlist\",\n    \"description\": \"Videos of a playlist (number or link)\",\n    \"options\": [\n      {\n        \"type\": 3,\n        \"name\": \"value\",\n        \"description\": \"Videos of a playlist (number or link)\",\n        \"required\": true\n      }\n    ]\n  },\n  {\n    \"name\": \"addplaylist\",\n    \"description\": \"Add a course playlist (staff)\",\n    \"options\": [\n      {\n        \"type\": 3,\n        \"name\": \"link\",\n        \"description\": \"Add a course playlist (staff)\",\n        \"required\": true\n      }\n    ]\n  }\n]",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Run Once": {
+      "main": [
+        [
+          {
+            "node": "Register Commands",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {}
+}
